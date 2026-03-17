@@ -13,6 +13,14 @@
 - **WHEN** A room with an existing reservation overlapping the requested time and user checks availability for that room and time range
 - **THEN** The system returns unavailable status and provides details of the conflicting reservation
 
+#### Scenario: Check availability for cancelled reservation slot (shows as available)
+- **WHEN** A room has a cancelled reservation for the requested time and user checks availability for that room and time range
+- **THEN** The system returns available status and cancelled reservation does not block the slot
+
+#### Scenario: Check availability for room with buffer time
+- **WHEN** A room has a reservation ending at time T with buffer time B and user checks availability starting at time T (without buffer)
+- **THEN** The system returns unavailable status until time T+B and buffer time is enforced
+
 ### Requirement: List Available Rooms
 **SHALL** provide a list of rooms available for a specific date and time range.
 
@@ -24,6 +32,14 @@
 - **WHEN** All rooms are booked for the requested time and user requests available rooms
 - **THEN** The system returns an empty list and optionally indicates no availability
 
+#### Scenario: List rooms excluding inactive
+- **WHEN** Both active and inactive rooms exist in the system and user requests available rooms
+- **THEN** The system returns only active rooms and inactive rooms are not included in results
+
+#### Scenario: List rooms with pagination
+- **WHEN** Many rooms exist in the system and user requests available rooms with pagination parameters (page size N, page number P)
+- **THEN** The system returns at most N rooms for page P and includes pagination metadata (total count, total pages, current page)
+
 ### Requirement: Room Availability by Date
 **SHALL** show available time slots for a room on a specific date.
 
@@ -34,6 +50,14 @@
 #### Scenario: Get availability for date with no reservations
 - **WHEN** A room with no reservations on a specific date and user requests daily availability view
 - **THEN** The system returns the entire day as available and indicates no bookings exist
+
+#### Scenario: Get availability showing cancelled slots as available
+- **WHEN** A room has cancelled reservations on a specific date and user requests daily availability view
+- **THEN** The system marks cancelled reservation slots as available and clearly indicates cancelled status in response
+
+#### Scenario: Get availability with buffer times shown
+- **WHEN** A room has reservations with buffer times on a specific date and user requests daily availability view
+- **THEN** The system shows buffer periods as unavailable and clearly distinguishes buffer time from booked time
 
 ### Requirement: Filter Rooms by Capacity
 **SHALL** filter available rooms by minimum required capacity.
@@ -68,7 +92,183 @@
 - **WHEN** No rooms match the combined criteria and user applies strict filtering
 - **THEN** The system returns empty list and clearly indicates no matching rooms
 
-### Concurrency Considerations
+### Requirement: Availability Input Validation
+**SHALL** validate all input parameters before processing availability requests.
+
+#### Scenario: End time before start time
+- **WHEN** User requests availability with end time earlier than start time
+- **THEN** The system returns validation error and indicates "End time must be after start time"
+
+#### Scenario: Null or missing required parameters
+- **WHEN** User requests availability without required parameters (room_id, start_time, or end_time)
+- **THEN** The system returns validation error and lists missing required fields
+
+#### Scenario: Invalid date format
+- **WHEN** User requests availability with malformed date/time strings
+- **THEN** The system returns validation error and indicates expected date format
+
+#### Scenario: Requesting availability for past dates
+- **WHEN** User requests availability for a date/time in the past
+- **THEN** The system returns validation error and indicates "Cannot check availability for past dates"
+
+#### Scenario: Date range exceeds maximum allowed
+- **WHEN** User requests availability for a date range exceeding maximum allowed duration
+- **THEN** The system returns validation error and indicates maximum allowed range
+
+#### Scenario: Invalid room ID format
+- **WHEN** User requests availability with malformed room ID
+- **THEN** The system returns validation error and indicates invalid room identifier format
+
+#### Scenario: Negative or zero capacity filter
+- **WHEN** User requests available rooms with minimum capacity of zero or negative value
+- **THEN** The system returns validation error and indicates capacity must be positive
+
+### Requirement: Availability Authorization
+**SHALL** enforce access control for availability queries.
+
+#### Scenario: Unauthenticated user checks availability
+- **WHEN** Unauthenticated user attempts to check room availability
+- **THEN** The system returns authentication error and requires user to log in
+
+#### Scenario: Authenticated user checks availability
+- **WHEN** Authenticated user with valid credentials checks room availability
+- **THEN** The system processes the request and returns availability information
+
+#### Scenario: Admin sees all room availability including inactive
+- **WHEN** Admin user requests availability and specifies include_inactive=true
+- **THEN** The system includes inactive rooms in results and marks inactive rooms clearly
+
+### Requirement: Business Hours Enforcement
+**SHALL** enforce business hours for availability queries.
+
+#### Scenario: Check availability outside business hours
+- **WHEN** User requests availability for time slots outside defined business hours
+- **THEN** The system returns unavailable status for those times and indicates "Outside business hours"
+
+#### Scenario: Reservation spans beyond business hours
+- **WHEN** User requests availability for a range that extends past business hours
+- **THEN** The system returns partial availability and shows available time limited to business hours
+
+### Requirement: Advance Booking Windows
+**SHALL** limit how far in advance users can check availability.
+
+#### Scenario: Check availability beyond maximum advance booking window
+- **WHEN** User requests availability for dates beyond the maximum advance booking period
+- **THEN** The system returns validation error and indicates maximum advance booking window
+
+### Requirement: Availability System Resilience
+**SHALL** handle system failures gracefully.
+
+#### Scenario: Database connection failure
+- **WHEN** Database connection fails during availability check
+- **THEN** The system returns service unavailable error and logs the failure for monitoring
+
+#### Scenario: Availability check timeout
+- **WHEN** Availability query exceeds maximum response time
+- **THEN** The system returns timeout error and suggests trying a narrower date range
+
+#### Scenario: Partial system failure returns partial results
+- **WHEN** Some data sources are unavailable but others are functional
+- **THEN** The system returns available data with warning and indicates which data may be incomplete
+
+#### Scenario: Service degradation under load
+- **WHEN** System is under high load and availability check is delayed
+- **THEN** The system may return cached results with timestamp and indicates results may be stale
+
+### Requirement: Time Zone Handling
+**SHALL** correctly handle time zones and daylight saving transitions.
+
+#### Scenario: Availability check spans time zone
+- **WHEN** User requests availability across different time zones
+- **THEN** The system converts all times to user's local time zone and handles zone transitions correctly
+
+#### Scenario: DST transition day availability
+- **WHEN** User requests availability on a daylight saving time transition date
+- **THEN** The system correctly calculates availability accounting for hour shift and ambiguous times are handled explicitly
+
+#### Scenario: Midnight boundary booking
+- **WHEN** User requests availability spanning midnight
+- **THEN** The system correctly handles date transition and availability spans both days correctly
+
+### Requirement: Availability Edge Cases
+**SHALL** handle edge cases correctly.
+
+#### Scenario: Leap year February 29th handling
+- **WHEN** User requests availability for February 29th in a leap year
+- **THEN** The system correctly processes the date and returns valid availability
+
+#### Scenario: No rooms exist in system
+- **WHEN** User requests availability but no rooms are configured in the system
+- **THEN** The system returns empty list and indicates no rooms configured
+
+#### Scenario: All rooms are inactive
+- **WHEN** User requests availability but all rooms are marked inactive
+- **THEN** The system returns empty list and indicates no active rooms available
+
+### Requirement: Large Query Handling
+**SHALL** handle large availability queries efficiently.
+
+#### Scenario: Query availability for many rooms (pagination)
+- **WHEN** User requests availability across many rooms without pagination
+- **THEN** The system enforces default pagination and returns first page with pagination metadata
+
+#### Scenario: Query availability for extended date range
+- **WHEN** User requests availability for an extended date range (e.g., full year)
+- **THEN** The system may return aggregated results by day and indicates data is summarized
+
+#### Scenario: Rate limiting on availability checks
+- **WHEN** User exceeds rate limit for availability queries
+- **THEN** The system returns rate limit error and indicates when to retry
+
+### Requirement: Inactive Room Handling
+**SHALL** properly handle inactive rooms in availability checks.
+
+#### Scenario: Check availability for inactive room
+- **WHEN** User requests availability for a specific inactive room
+- **THEN** The system returns room unavailable status and indicates room is inactive
+
+#### Scenario: Inactive rooms not included in general availability
+- **WHEN** User requests list of available rooms without specifying room
+- **THEN** The system excludes inactive rooms from results and only returns active rooms
+
+### Requirement: Cancelled Reservation Handling
+**SHALL** correctly exclude cancelled reservations from availability.
+
+#### Scenario: Check availability with cancelled reservations
+- **WHEN** Room has cancelled reservations that would otherwise block the time
+- **THEN** The system treats cancelled slots as available and cancelled status does not affect availability
+
+#### Scenario: Check availability with deleted reservations
+- **WHEN** Room has soft-deleted reservations in the time range
+- **THEN** The system excludes deleted reservations from calculations and deleted records do not block availability
+
+### Requirement: Recurring Reservation Handling
+**SHALL** handle recurring reservations in availability calculations.
+
+#### Scenario: Check availability with recurring reservations
+- **WHEN** Room has recurring reservations (e.g., weekly meeting) covering the requested time
+- **THEN** The system checks all occurrences within the range and marks recurring slots as unavailable
+
+#### Scenario: Check single occurrence of recurring reservation
+- **WHEN** User checks availability for a single occurrence of a recurring reservation that has been cancelled
+- **THEN** The system treats that occurrence as available and only the cancelled occurrence is available
+
+### Requirement: Partial Room Availability
+**SHALL** correctly represent mixed availability within a time slot.
+
+#### Scenario: Room partially available in requested range
+- **WHEN** User requests availability for a time range where room is available for only part of the period
+- **THEN** The system returns partial availability details and shows available sub-ranges within the request
+
+### Requirement: Buffer Time Between Reservations
+**SHALL** enforce buffer time between bookings.
+
+#### Scenario: Check availability with buffer time enforced
+- **WHEN** Room has reservations with configured buffer times and user checks availability between reservations
+- **THEN** The system includes buffer times as unavailable and minimum gap equals configured buffer time
+
+### Requirement: Concurrency Handling
+**SHALL** handle concurrent availability checks and prevent race conditions by detecting stale data.
 
 #### Scenario: Availability may be stale
 - **WHEN** User views availability for a room

@@ -17,6 +17,14 @@
 - **WHEN** A room with the same name already exists and user attempts to create a new room with that name
 - **THEN** The system displays a validation error indicating duplicate name and the room is not created
 
+#### Scenario: Create room with amenities
+- **WHEN** User provides valid room name, capacity, location, and a list of amenities and submits the room creation form
+- **THEN** The system creates the room with the specified amenities and returns success confirmation
+
+#### Scenario: Create room with maximum capacity allowed
+- **WHEN** User provides valid room name, maximum allowed capacity, and location and submits the room creation form
+- **THEN** The system creates the room and returns success confirmation
+
 ### Requirement: Room Retrieval
 **SHALL** provide functionality to retrieve individual rooms by ID and list all active rooms.
 
@@ -32,6 +40,18 @@
 - **WHEN** Multiple rooms exist in the system (some active, some inactive) and user requests a list of all rooms
 - **THEN** The system returns only active rooms with their details
 
+#### Scenario: Get room by name
+- **WHEN** A room with a known name exists in the system and user requests the room by name
+- **THEN** The system returns the room details
+
+#### Scenario: List rooms by location
+- **WHEN** Multiple rooms exist at a specific location and user requests rooms filtered by that location
+- **THEN** The system returns only rooms at the specified location
+
+#### Scenario: List rooms with filtering
+- **WHEN** Multiple rooms exist with varying capacities and amenities and user requests rooms with specific filter criteria
+- **THEN** The system returns only rooms matching all filter criteria
+
 ### Requirement: Room Update
 **SHALL** allow users to update existing room attributes (name, capacity, location, amenities).
 
@@ -43,6 +63,18 @@
 - **WHEN** An existing room and user updates capacity to zero or negative
 - **THEN** The system displays validation error and the room remains unchanged
 
+#### Scenario: Update room name only
+- **WHEN** An existing room and user provides only a new name value
+- **THEN** The system updates only the room name and preserves all other attributes
+
+#### Scenario: Update room capacity only
+- **WHEN** An existing room and user provides only a new capacity value
+- **THEN** The system updates only the room capacity and preserves all other attributes
+
+#### Scenario: Update room location only
+- **WHEN** An existing room and user provides only a new location value
+- **THEN** The system updates only the room location and preserves all other attributes
+
 ### Requirement: Room Deletion
 **SHALL** support soft delete (deactivation) of rooms to preserve reservation history.
 
@@ -53,6 +85,264 @@
 #### Scenario: Attempt to delete room with reservations
 - **WHEN** An active room with future reservations and user attempts to delete the room
 - **THEN** The system displays an error preventing deletion and the room remains active
+
+#### Scenario: Delete room with past reservations (allowed)
+- **WHEN** An active room with only past reservations and user requests to delete the room
+- **THEN** The system marks the room as inactive and the room no longer appears in active room lists
+
+#### Scenario: Restore soft-deleted room
+- **WHEN** An inactive room exists and user requests to restore the room
+- **THEN** The system marks the room as active and the room appears in active room lists
+
+### Requirement: Room Authorization
+**SHALL** enforce role-based access control for room management operations.
+
+#### Scenario: Admin can create rooms
+- **WHEN** An authenticated user with admin role provides valid room data and submits the room creation form
+- **THEN** The system creates the room and returns success confirmation
+
+#### Scenario: Non-admin user cannot create rooms
+- **WHEN** An authenticated user without admin role attempts to create a room
+- **THEN** The system denies access and returns an authorization error
+
+#### Scenario: Admin can update rooms
+- **WHEN** An authenticated user with admin role provides updated room data
+- **THEN** The system updates the room and returns success confirmation
+
+#### Scenario: Non-admin user cannot update rooms
+- **WHEN** An authenticated user without admin role attempts to update a room
+- **THEN** The system denies access and returns an authorization error
+
+#### Scenario: Admin can delete rooms
+- **WHEN** An authenticated user with admin role requests to delete a room
+- **THEN** The system deletes the room and returns success confirmation
+
+#### Scenario: Non-admin user cannot delete rooms
+- **WHEN** An authenticated user without admin role attempts to delete a room
+- **THEN** The system denies access and returns an authorization error
+
+#### Scenario: Unauthenticated user cannot access room operations
+- **WHEN** An unauthenticated user attempts to perform any room operation
+- **THEN** The system denies access and returns an authentication error
+
+### Requirement: Room Input Validation
+**SHALL** validate all room input data before processing.
+
+#### Scenario: Create room with empty name
+- **WHEN** User provides an empty string for room name and submits the room creation form
+- **THEN** The system displays a validation error indicating name is required and the room is not created
+
+#### Scenario: Create room with null name
+- **WHEN** User provides null for room name and submits the room creation form
+- **THEN** The system displays a validation error indicating name is required and the room is not created
+
+#### Scenario: Create room with very long name (200+ chars)
+- **WHEN** User provides a room name exceeding 200 characters and submits the room creation form
+- **THEN** The system displays a validation error indicating name is too long and the room is not created
+
+#### Scenario: Create room with special characters in name (sanitize/validate)
+- **WHEN** User provides a room name containing potentially dangerous special characters and submits the room creation form
+- **THEN** The system either sanitizes the input or displays a validation error and the room is not created with unsafe characters
+
+#### Scenario: Create room with only whitespace name
+- **WHEN** User provides a room name containing only whitespace characters and submits the room creation form
+- **THEN** The system displays a validation error indicating name is required and the room is not created
+
+#### Scenario: Create room with null location
+- **WHEN** User provides null for room location and submits the room creation form
+- **THEN** The system displays a validation error indicating location is required and the room is not created
+
+#### Scenario: Create room with empty location
+- **WHEN** User provides an empty string for room location and submits the room creation form
+- **THEN** The system displays a validation error indicating location is required and the room is not created
+
+#### Scenario: Create room with extremely large capacity
+- **WHEN** User provides a capacity exceeding the maximum allowed value and submits the room creation form
+- **THEN** The system displays a validation error indicating capacity exceeds maximum and the room is not created
+
+#### Scenario: Update room with empty name
+- **WHEN** User provides an empty string when updating a room name
+- **THEN** The system displays a validation error and the room name remains unchanged
+
+#### Scenario: Update room with null amenities (clears list)
+- **WHEN** User provides null for room amenities during an update
+- **THEN** The system clears all amenities from the room and preserves all other attributes
+
+### Requirement: Room Business Rules
+**SHALL** enforce organizational rules for room management.
+
+#### Scenario: Create room at location with maximum rooms limit
+- **WHEN** A location has reached its maximum allowed number of rooms and user attempts to create a new room at that location
+- **THEN** The system displays a business rule violation error and the room is not created
+
+#### Scenario: Create room with invalid naming convention
+- **WHEN** User provides a room name that does not follow the organizational naming convention and submits the room creation form
+- **THEN** The system displays a validation error indicating naming convention violation and the room is not created
+
+#### Scenario: Create room with capacity below minimum
+- **WHEN** User provides a capacity below the minimum required threshold and submits the room creation form
+- **THEN** The system displays a validation error indicating capacity is below minimum and the room is not created
+
+#### Scenario: Update room causing reservation capacity conflict
+- **WHEN** User updates room capacity to a value less than the number of attendees in existing future reservations
+- **THEN** The system displays a business rule violation error and the room capacity remains unchanged
+
+### Requirement: Room Amenities Management
+**SHALL** support adding and removing amenities from rooms.
+
+#### Scenario: Add amenities to room
+- **WHEN** User provides a list of amenities to add to an existing room
+- **THEN** The system adds the amenities to the room and returns success confirmation
+
+#### Scenario: Remove all amenities from room
+- **WHEN** User requests to remove all amenities from an existing room
+- **THEN** The system clears the amenities list and the room has no amenities
+
+#### Scenario: Add invalid amenity
+- **WHEN** User attempts to add an amenity that is not in the allowed amenities list
+- **THEN** The system displays a validation error and no invalid amenity is added
+
+#### Scenario: Add duplicate amenity
+- **WHEN** User attempts to add an amenity that already exists in the room
+- **THEN** The system ignores the duplicate and maintains unique amenities only
+
+#### Scenario: Update amenities to null clears list
+- **WHEN** User updates room amenities to null
+- **THEN** The system clears all amenities from the room
+
+### Requirement: Room Error Handling
+**SHALL** handle errors gracefully and provide meaningful messages.
+
+#### Scenario: Create room when database is unavailable
+- **WHEN** User submits a room creation form and the database connection is unavailable
+- **THEN** The system displays a user-friendly error message indicating service unavailability and the operation is not performed
+
+#### Scenario: Update room when database times out
+- **WHEN** User submits a room update and the database connection times out
+- **THEN** The system displays a user-friendly error message indicating timeout and the room remains unchanged
+
+#### Scenario: Retrieve rooms during network error
+- **WHEN** User requests room list and a network error occurs
+- **THEN** The system displays a user-friendly error message and returns empty results or cached data
+
+#### Scenario: Delete room with database constraint violation
+- **WHEN** User attempts to delete a room and a database constraint violation occurs
+- **THEN** The system displays a user-friendly error message explaining the constraint and the room is not deleted
+
+#### Scenario: Concurrent update conflict resolution
+- **WHEN** Multiple users simultaneously update the same room and a conflict occurs
+- **THEN** The system detects the conflict, applies appropriate resolution strategy, and notifies affected users
+
+#### Scenario: Room creation with unique ID generation failure
+- **WHEN** User submits room creation and the system fails to generate a unique room ID
+- **THEN** The system retries ID generation or displays an appropriate error message
+
+### Requirement: Room Audit Trail
+**SHALL** track all room modifications with user and timestamp.
+
+#### Scenario: Track room creation user and timestamp
+- **WHEN** A user creates a new room
+- **THEN** The system records the creating user ID and timestamp in the room's audit trail
+
+#### Scenario: Track room update user and timestamp
+- **WHEN** A user updates an existing room
+- **THEN** The system records the modifying user ID and timestamp in the room's audit trail
+
+#### Scenario: Track room deletion user and timestamp
+- **WHEN** A user deletes a room
+- **THEN** The system records the deleting user ID and timestamp in the room's audit trail
+
+#### Scenario: View room modification history
+- **WHEN** A user requests the modification history of a room
+- **THEN** The system returns a chronological list of all modifications with user and timestamp
+
+#### Scenario: View who currently has room reserved
+- **WHEN** A user requests current reservation information for a room
+- **THEN** The system returns details of users with active reservations including reservation times
+
+### Requirement: Room Reactivation
+**SHALL** support reactivating soft-deleted rooms.
+
+#### Scenario: Reactivate a soft-deleted room
+- **WHEN** An inactive room exists and an authorized user requests to reactivate it
+- **THEN** The system marks the room as active and the room appears in active room lists
+
+#### Scenario: Reactivate room with past reservations
+- **WHEN** An inactive room with past reservations exists and user requests to reactivate it
+- **THEN** The system marks the room as active and preserves all reservation history
+
+#### Scenario: Permanently delete a room
+- **WHEN** An inactive room exists and an admin requests permanent deletion
+- **THEN** The system permanently removes the room and all associated data from the system
+
+#### Scenario: Cannot reactivate room with same name as active room
+- **WHEN** An inactive room has the same name as an existing active room and user attempts to reactivate it
+- **THEN** The system displays an error indicating name conflict and the room remains inactive
+
+### Requirement: Room Bulk Operations
+**SHALL** support bulk operations for efficient room management.
+
+#### Scenario: Bulk create multiple rooms
+- **WHEN** User provides data for multiple rooms and requests bulk creation
+- **THEN** The system creates all valid rooms and returns results for each creation attempt
+
+#### Scenario: Bulk update room capacities
+- **WHEN** User provides new capacity values for multiple rooms and requests bulk update
+- **THEN** The system updates all valid rooms and returns results for each update attempt
+
+#### Scenario: Bulk delete multiple rooms
+- **WHEN** User selects multiple rooms and requests bulk deletion
+- **THEN** The system deletes all eligible rooms and returns results for each deletion attempt
+
+#### Scenario: Bulk operation with partial failure
+- **WHEN** User requests a bulk operation on multiple rooms and some operations fail
+- **THEN** The system completes successful operations, reports failures with reasons, and provides partial success status
+
+### Requirement: Room Status Management
+**SHALL** manage room availability status beyond just active/inactive.
+
+#### Scenario: Inactive room does not appear in available rooms list
+- **WHEN** User requests a list of available rooms and inactive rooms exist in the system
+- **THEN** The system returns only active rooms excluding all inactive rooms
+
+#### Scenario: Cannot create reservation for inactive room
+- **WHEN** User attempts to create a reservation for an inactive room
+- **THEN** The system displays an error indicating the room is not available and the reservation is not created
+
+#### Scenario: Existing reservations still visible for inactive room
+- **WHEN** A room is inactive and user views existing reservations
+- **THEN** The system displays all reservations including those for inactive rooms with appropriate status indicators
+
+#### Scenario: Room temporarily unavailable status (maintenance)
+- **WHEN** An authorized user sets a room status to maintenance
+- **THEN** The system marks the room as temporarily unavailable and prevents new reservations during the maintenance period
+
+#### Scenario: Reactivate temporarily unavailable room
+- **WHEN** An authorized user requests to end maintenance status for a room
+- **THEN** The system marks the room as active and new reservations can be created
+
+### Requirement: Room Data Integrity
+**SHALL** ensure data consistency and handle concurrent operations.
+
+#### Scenario: Handle concurrent room updates
+- **WHEN** Multiple users simultaneously attempt to update the same room
+- **THEN** The system ensures data consistency and prevents corruption by serializing updates or using optimistic locking
+
+#### Scenario: Prevent lost updates with optimistic locking
+- **WHEN** A user attempts to update a room that was modified by another user since the data was read
+- **THEN** The system detects the version conflict and prevents the update from overwriting recent changes
+
+#### Scenario: Room ID uniqueness constraint
+- **WHEN** The system generates or assigns a room ID
+- **THEN** The system ensures the ID is unique across all rooms and prevents duplicate ID assignment
+
+#### Scenario: Preserve room data integrity after repository failure
+- **WHEN** A repository failure occurs during a room operation
+- **THEN** The system maintains data integrity by rolling back incomplete transactions and leaving data in a consistent state
+
+#### Scenario: Validate room data integrity on retrieval
+- **WHEN** User retrieves a room from the system
+- **THEN** The system validates the room data integrity and either returns valid data or reports data corruption
 
 ## MODIFIED Requirements
 

@@ -31,15 +31,15 @@
 
 ## 4. Service Layer
 
-- [ ] Create services/__init__.py
-- [ ] Create services/room_service.py with CRUD operations
-- [ ] Create services/reservation_service.py with booking logic
-- [ ] Implement conflict detection algorithm
-- [ ] Write unit tests for RoomService
-- [ ] Write unit tests for ReservationService
+- [x] Create services/__init__.py
+- [x] Create services/room_service.py with CRUD operations
+- [x] Create services/reservation_service.py with booking logic
+- [x] Implement conflict detection algorithm
+- [x] Write unit tests for RoomService
+- [x] Write unit tests for ReservationService
 - [x] Implement `exclusive_transaction()` context manager in ReservationRepository
-- [ ] Update `ReservationService.create_reservation()` to use exclusive transaction
-- [ ] Add retry logic with exponential backoff for "database is locked" errors
+- [x] Update `ReservationService.create_reservation()` to use exclusive transaction
+- [x] Add retry logic with exponential backoff for "database is locked" errors
 - [x] Write unit tests for exclusive transaction behavior
 - [x] Write unit tests for database busy error handling
 

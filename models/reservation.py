@@ -92,7 +92,7 @@ class Reservation(SQLModel, table=True):
         return str(v).strip()
 
     @model_validator(mode="after")
-    def validate_time_range(self) -> "Reservation":
+    def validate_time_range(self) -> Reservation:
         """Validate that end_time is after start_time.
 
         Returns:
@@ -102,9 +102,12 @@ class Reservation(SQLModel, table=True):
             ValueError: If end_time is not after start_time.
         """
         # SQLModel table models may have None values during validation
-        if self.start_time is not None and self.end_time is not None:
-            if self.end_time <= self.start_time:
-                raise ValueError("End time must be after start time")
+        if (
+            self.start_time is not None
+            and self.end_time is not None
+            and self.end_time <= self.start_time
+        ):
+            raise ValueError("End time must be after start time")
         return self
 
     def overlaps_with(

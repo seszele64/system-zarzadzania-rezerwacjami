@@ -8,9 +8,9 @@ It includes concurrency control through exclusive transactions.
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import datetime
-from typing import Generator
 
 from sqlalchemy import select
 from sqlmodel import Session

@@ -18,7 +18,6 @@ Example:
 from __future__ import annotations
 
 import os
-import sqlite3
 from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import datetime, timedelta
@@ -31,7 +30,6 @@ from models import Reservation, Room, RoomStatus
 
 if TYPE_CHECKING:
     from sqlalchemy.engine import Engine
-    from sqlalchemy.pool.base import _ConnectionRecord as ConnectionPoolEntry
 
 
 # Configurable database path with environment variable override
@@ -125,7 +123,12 @@ def get_session(
 
     Example:
         >>> with get_session() as session:
-        ...     room = Room(id="room-001", name="Test Room", capacity=10, location="Floor 1")
+        ...     room = Room(
+        ...         id="room-001",
+        ...         name="Test Room",
+        ...         capacity=10,
+        ...         location="Floor 1",
+        ...     )
         ...     session.add(room)
         ... # Session is automatically committed here
     """

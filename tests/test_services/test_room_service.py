@@ -6,8 +6,9 @@ business logic without database dependencies.
 
 from __future__ import annotations
 
-import pytest
 from unittest.mock import MagicMock, create_autospec
+
+import pytest
 
 from models import Room, RoomStatus
 from models.exceptions import RoomNotFoundError
@@ -43,7 +44,7 @@ class TestRoomService:
         mock_room_repo.save.return_value = expected_room
 
         # Act
-        result = room_service.create_room(
+        room_service.create_room(
             name="Conference Room",
             capacity=10,
             location="Floor 1",
@@ -74,7 +75,7 @@ class TestRoomService:
         mock_room_repo.save.return_value = expected_room
 
         # Act
-        result = room_service.create_room(
+        room_service.create_room(
             name="Simple Room",
             capacity=5,
             location="Floor 2",
@@ -184,7 +185,7 @@ class TestRoomService:
         mock_room_repo.save.return_value = updated_room
 
         # Act
-        result = room_service.update_room(
+        room_service.update_room(
             "room-001",
             name="New Name",
             capacity=10,
@@ -228,7 +229,7 @@ class TestRoomService:
         mock_room_repo.save.return_value = existing_room
 
         # Act
-        result = room_service.update_room("room-001", name="Updated Name")
+        room_service.update_room("room-001", name="Updated Name")
 
         # Assert
         assert existing_room.name == "Updated Name"
@@ -338,7 +339,7 @@ class TestRoomService:
         mock_room_repo.save.return_value = existing_room
 
         # Act
-        result = room_service.update_room(
+        room_service.update_room(
             "room-001",
             name="Valid Update",
             invalid_field="Should be ignored",

@@ -6,8 +6,6 @@ and the concrete SQLite implementation of RoomRepository.
 
 from __future__ import annotations
 
-from datetime import datetime
-
 import pytest
 from sqlalchemy import create_engine
 from sqlmodel import Session, SQLModel
@@ -353,7 +351,7 @@ class TestSQLiteRoomRepositoryEdgeCases:
             amenities=["projector", "whiteboard", "video", "phone", "ac"],
         )
 
-        saved = repository.save(room)
+        repository.save(room)
         retrieved = repository.get("room-full")
 
         assert retrieved is not None

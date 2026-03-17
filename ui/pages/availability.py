@@ -83,7 +83,7 @@ def _get_all_amenities() -> list[str]:
     for room in rooms:
         amenities.update(room.amenities)
 
-    return sorted(list(amenities))
+    return sorted(amenities)
 
 
 def _render_check_form() -> tuple[datetime, datetime, int | None, list[str]] | None:

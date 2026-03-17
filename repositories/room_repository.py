@@ -99,7 +99,12 @@ class SQLiteRoomRepository(RoomRepository):
             RoomReservationError: If optimistic lock fails (version mismatch).
 
         Example:
-            >>> room = Room(id="new-room", name="Meeting Room", capacity=8, location="Floor 2")
+            >>> room = Room(
+            ...     id="new-room",
+            ...     name="Meeting Room",
+            ...     capacity=8,
+            ...     location="Floor 2",
+            ... )
             >>> saved = repo.save(room)
         """
         from datetime import datetime

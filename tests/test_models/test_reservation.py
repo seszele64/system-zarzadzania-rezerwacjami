@@ -1,6 +1,6 @@
 """Tests for the Reservation model."""
 
-from datetime import datetime, timedelta
+from datetime import datetime
 
 import pytest
 from pydantic import ValidationError

@@ -114,13 +114,12 @@ def _display_room_card(room: Room) -> None:
                 st.rerun()
 
             # Delete button (only for active rooms)
-            if room.status == RoomStatus.ACTIVE:
-                if st.button(
-                    "🗑️ Delete",
-                    key=f"delete_{room.id}",
-                    use_container_width=True,
-                ):
-                    _handle_delete_room(room.id)
+            if room.status == RoomStatus.ACTIVE and st.button(
+                "🗑️ Delete",
+                key=f"delete_{room.id}",
+                use_container_width=True,
+            ):
+                _handle_delete_room(room.id)
 
 
 def _handle_delete_room(room_id: str) -> None:
@@ -184,10 +183,13 @@ def _render_room_form(
             )
 
         # Amenities (comma-separated)
+        help_text = (
+            "List amenities separated by commas (e.g., projector, whiteboard, wifi)"
+        )
         amenities_str = st.text_input(
             "Amenities (comma-separated)",
             value=", ".join(room.amenities) if room and room.amenities else "",
-            help="List amenities separated by commas (e.g., projector, whiteboard, wifi)",
+            help=help_text,
         )
 
         # Status (only for edit)

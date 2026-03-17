@@ -6,7 +6,7 @@ correctly together with a real SQLite database (in-memory for speed).
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 import pytest

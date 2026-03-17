@@ -10,9 +10,10 @@ from __future__ import annotations
 import random
 import sqlite3
 import time
+from collections.abc import Callable
 from datetime import datetime
 from functools import wraps
-from typing import TYPE_CHECKING, Callable, ParamSpec, TypeVar
+from typing import TYPE_CHECKING, ParamSpec, TypeVar
 from uuid import uuid4
 
 from models import Reservation, Room
@@ -89,11 +90,11 @@ class ReservationService:
         deleting reservations, with support for exclusive transaction locking
     to prevent race conditions during concurrent bookings.
 
-        Attributes:
+    Attributes:
             _reservation_repo: The repository for reservation data access.
             _room_repo: The repository for room data access.
 
-        Example:
+    Example:
             >>> from repositories import (
             ...     SQLiteReservationRepository,
             ...     SQLiteRoomRepository,

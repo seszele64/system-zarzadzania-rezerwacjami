@@ -8,7 +8,7 @@ contention.
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime, timedelta
+from datetime import datetime
 from unittest.mock import MagicMock, create_autospec, patch
 
 import pytest

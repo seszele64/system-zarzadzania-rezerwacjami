@@ -1,11 +1,11 @@
 """Shared pytest fixtures for the test suite."""
 
-from datetime import datetime, timedelta
+from datetime import datetime
 
 import pytest
 
-from models.room import Room, RoomStatus
 from models.reservation import Reservation
+from models.room import Room
 
 
 @pytest.fixture

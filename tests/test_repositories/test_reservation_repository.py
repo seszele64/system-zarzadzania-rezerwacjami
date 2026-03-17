@@ -7,14 +7,14 @@ and the concrete SQLite implementation of ReservationRepository.
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime, timedelta
-from unittest.mock import MagicMock, patch
+from datetime import datetime
+from unittest.mock import patch
 
 import pytest
 from sqlalchemy import create_engine
 from sqlmodel import Session, SQLModel
 
-from models import Reservation, Room, RoomStatus
+from models import Reservation, Room
 from models.exceptions import RoomReservationError
 from repositories import SQLiteReservationRepository
 from repositories.base import ReservationRepository
@@ -517,11 +517,10 @@ class TestSQLiteReservationRepositoryExclusiveTransaction:
             end_time=datetime(2024, 1, 15, 10, 0),
         )
 
-        with pytest.raises(ValueError):
-            with repository.exclusive_transaction():
-                # Add to session without committing (commit happens on exit)
-                repository._session.add(reservation)
-                raise ValueError("Intentional error")
+        with pytest.raises(ValueError), repository.exclusive_transaction():
+            # Add to session without committing (commit happens on exit)
+            repository._session.add(reservation)
+            raise ValueError("Intentional error")
 
         # Verify it was rolled back
         result = repository.get("res-001")
@@ -544,16 +543,18 @@ class TestSQLiteReservationRepositoryExclusiveTransaction:
 
         # Get the actual connection and mock exec_driver_sql
         connection = session.connection()
-        with patch.object(
-            connection,
-            "exec_driver_sql",
-            side_effect=error,
+        with (
+            patch.object(
+                connection,
+                "exec_driver_sql",
+                side_effect=error,
+            ),
+            pytest.raises(RoomReservationError) as exc_info,
+            repository.exclusive_transaction(),
         ):
-            with pytest.raises(RoomReservationError) as exc_info:
-                with repository.exclusive_transaction():
-                    pass
+            pass
 
-            assert "system is busy" in str(exc_info.value).lower()
+        assert "system is busy" in str(exc_info.value).lower()
 
 
 class TestSQLiteReservationRepositoryEdgeCases:

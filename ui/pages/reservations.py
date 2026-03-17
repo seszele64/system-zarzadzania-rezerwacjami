@@ -72,10 +72,10 @@ def _get_status_badge(status: str) -> str:
     color, emoji = colors.get(status, ("gray", "❓"))
     return f"""
     <span style="
-        background-color: {color}; 
-        color: white; 
-        padding: 4px 8px; 
-        border-radius: 4px; 
+        background-color: {color};
+        color: white;
+        padding: 4px 8px;
+        border-radius: 4px;
         font-size: 0.85em;
     ">
         {emoji} {status.upper()}

@@ -15,8 +15,8 @@ Example:
     >>> reservation_service = ReservationService(reservation_repo, room_repo)
 """
 
-from services.room_service import RoomService
 from services.reservation_service import ReservationService
+from services.room_service import RoomService
 
 __all__ = [
     "RoomService",

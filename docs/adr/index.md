@@ -14,6 +14,7 @@ Architecture Decision Records (ADRs) capture important architectural decisions m
 | 0002 | Use SQLModel as ORM | Accepted | 2024-03-17 |
 | 0003 | Use Repository and Service Layer architecture | Accepted | 2024-03-17 |
 | 0004 | Use Pydantic v2 for validation | Accepted | 2024-03-17 |
+| 0005 | Use exclusive transactions for reservation creation | Proposed | 2024-03-17 |
 
 ## Status Legend
 

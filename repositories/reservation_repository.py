@@ -8,6 +8,7 @@ It includes concurrency control through exclusive transactions.
 from __future__ import annotations
 
 import sqlite3
+import threading
 from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import datetime
@@ -18,6 +19,10 @@ from sqlmodel import Session
 from models import Reservation
 from models.exceptions import RoomReservationError
 from repositories.base import ReservationRepository
+
+# Module-level lock for thread-safe reservation operations
+# This ensures that only one thread can execute check-and-save at a time
+_reservation_lock = threading.Lock()
 
 
 class SQLiteReservationRepository(ReservationRepository):
@@ -104,6 +109,8 @@ class SQLiteReservationRepository(ReservationRepository):
         self._session.add(reservation)
         self._session.commit()
         self._session.refresh(reservation)
+        # Expunge the object so it can be used after the session is closed
+        self._session.expunge(reservation)
         return reservation
 
     def delete(self, reservation_id: str) -> bool:
@@ -245,15 +252,15 @@ class SQLiteReservationRepository(ReservationRepository):
 
     @contextmanager
     def exclusive_transaction(self) -> Generator[None, None, None]:
-        """Acquire exclusive database lock for transaction.
+        """Acquire exclusive lock for reservation operations.
 
-        This context manager ensures that only one transaction can modify
-        reservation data at a time, preventing race conditions during
-        concurrent bookings.
+        This context manager ensures that only one thread can perform
+        check-and-save reservation operations at a time, preventing
+        race conditions during concurrent bookings.
 
-        SQLite: BEGIN EXCLUSIVE locks the database for both reads and writes.
-        This prevents any other connection from accessing the database
-        until the transaction completes.
+        Uses a module-level threading.Lock() to serialize access to the
+        critical section where availability is checked and reservations
+        are saved.
 
         Yields:
             None: The transaction context.
@@ -272,16 +279,24 @@ class SQLiteReservationRepository(ReservationRepository):
             ...     if not conflicts:
             ...         repository.save(new_reservation)
         """
-        # Get the underlying SQLAlchemy connection
-        connection = self._session.connection()
+        # Acquire the module-level lock to serialize check-and-save operations
+        acquired = _reservation_lock.acquire(timeout=10.0)
+        if not acquired:
+            raise RoomReservationError(
+                "The system is busy. Please try again in a few moments."
+            )
 
         try:
-            # Begin exclusive transaction - blocks other writers
-            connection.exec_driver_sql("BEGIN EXCLUSIVE")
+            # Begin a fresh transaction for this critical section
+            # Rollback any existing transaction state first
+            self._session.rollback()
+
             try:
                 yield
+                # Commit the changes
                 self._session.commit()
             except Exception:
+                # Rollback on any error
                 self._session.rollback()
                 raise
         except sqlite3.OperationalError as e:
@@ -291,3 +306,6 @@ class SQLiteReservationRepository(ReservationRepository):
                     "The system is busy. Please try again in a few moments."
                 ) from e
             raise
+        finally:
+            # Always release the lock
+            _reservation_lock.release()

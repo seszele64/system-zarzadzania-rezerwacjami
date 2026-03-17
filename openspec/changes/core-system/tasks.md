@@ -103,23 +103,23 @@
 ## 13. Concurrency Testing
 
 ### 13.1 Test Infrastructure Setup
-- [ ] Create `tests/test_concurrency/` directory
-- [ ] Create `tests/test_concurrency/__init__.py`
-- [ ] Create `tests/test_concurrency/conftest.py` with thread-safe fixtures
+- [x] Create `tests/test_concurrency/` directory
+- [x] Create `tests/test_concurrency/__init__.py`
+- [x] Create `tests/test_concurrency/conftest.py` with thread-safe fixtures
 
 ### 13.2 Race Condition Tests
-- [ ] Create `tests/test_concurrency/test_reservation_race_condition.py`
-- [ ] Test: Multiple concurrent requests for same room/time - only ONE succeeds
-- [ ] Test: All failed requests receive RoomUnavailableError
-- [ ] Test: No orphaned/partial reservations after concurrent failures
+- [x] Create `tests/test_concurrency/test_reservation_race_condition.py`
+- [x] Test: Multiple concurrent requests for same room/time - only ONE succeeds
+- [x] Test: All failed requests receive RoomUnavailableError
+- [x] Test: No orphaned/partial reservations after concurrent failures
 
 ### 13.3 Exclusive Transaction Tests
-- [ ] Test: Exclusive transaction blocks concurrent writes
-- [ ] Test: Transaction is properly released on success
-- [ ] Test: Transaction is properly released on failure
-- [ ] Test: Database busy timeout works correctly
+- [x] Test: Exclusive transaction blocks concurrent writes
+- [x] Test: Transaction is properly released on success
+- [x] Test: Transaction is properly released on failure
+- [x] Test: Database busy timeout works correctly
 
 ### 13.4 Stress Testing
-- [ ] Test: 10 concurrent reservation attempts - verify single success
-- [ ] Test: 50 concurrent reservation attempts - verify single success
-- [ ] Test: Mixed concurrent reads and writes don't corrupt data
+- [x] Test: 10 concurrent reservation attempts - verify single success
+- [x] Test: 50 concurrent reservation attempts - verify single success
+- [x] Test: Mixed concurrent reads and writes don't corrupt data

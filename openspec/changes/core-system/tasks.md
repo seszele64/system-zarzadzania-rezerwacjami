@@ -2,13 +2,13 @@
 
 ## 1. Project Infrastructure
 
-- [ ] Create project directory structure
-- [ ] Create requirements.txt with dependencies
-- [ ] Create pyproject.toml for project configuration
-- [ ] Set up virtual environment with uv
-- [ ] Install dependencies
-- [ ] Create .ruff.toml for linting configuration
-- [ ] Create mypy.ini for type checking configuration
+- [x] Create project directory structure
+- [x] Create requirements.txt with dependencies
+- [x] Create pyproject.toml for project configuration
+- [x] Set up virtual environment with uv
+- [x] Install dependencies
+- [x] Create .ruff.toml for linting configuration
+- [x] Create mypy.ini for type checking configuration
 
 ## 2. Domain Models
 

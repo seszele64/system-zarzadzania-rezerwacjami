@@ -1,0 +1,37 @@
+"""Custom exceptions for the Room Reservation Management System."""
+
+
+class ReservationError(Exception):
+    """Base exception for reservation-related errors."""
+
+    pass
+
+
+class RoomNotFoundError(ReservationError):
+    """Raised when a room is not found."""
+
+    pass
+
+
+class ReservationNotFoundError(ReservationError):
+    """Raised when a reservation is not found."""
+
+    pass
+
+
+class InvalidReservationError(ReservationError):
+    """Raised when reservation data is invalid."""
+
+    pass
+
+
+class RoomUnavailableError(ReservationError):
+    """Raised when room is not available for booking."""
+
+    pass
+
+
+class RoomReservationError(ReservationError):
+    """Raised for database/general reservation errors."""
+
+    pass

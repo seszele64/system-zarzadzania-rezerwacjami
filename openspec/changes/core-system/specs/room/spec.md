@@ -37,7 +37,7 @@
 - **THEN** The system returns None or appropriate error
 
 #### Scenario: List all active rooms
-- **WHEN** Multiple rooms exist in the system (some active, some inactive) and user requests a list of all rooms
+- **WHEN** Multiple rooms exist in the system (some with ACTIVE status, some with INACTIVE status) and user requests a list of all rooms
 - **THEN** The system returns only active rooms with their details
 
 #### Scenario: Get room by name
@@ -51,6 +51,14 @@
 #### Scenario: List rooms with filtering
 - **WHEN** Multiple rooms exist with varying capacities and amenities and user requests rooms with specific filter criteria
 - **THEN** The system returns only rooms matching all filter criteria
+
+#### Scenario: List rooms with pagination
+- **WHEN** Many rooms exist in the system and user requests rooms with pagination parameters (page size N, page number P)
+- **THEN** The system returns at most N rooms for page P and includes pagination metadata (total count, total pages, current page)
+
+#### Scenario: Pagination defaults applied
+- **WHEN** User requests room list without specifying pagination parameters
+- **THEN** The system applies default page size of 50 and returns first page with pagination metadata
 
 ### Requirement: Room Update
 **SHALL** allow users to update existing room attributes (name, capacity, location, amenities).
@@ -76,23 +84,23 @@
 - **THEN** The system updates only the room location and preserves all other attributes
 
 ### Requirement: Room Deletion
-**SHALL** support soft delete (deactivation) of rooms to preserve reservation history.
+**SHALL** support soft delete (setting status to INACTIVE) of rooms to preserve reservation history.
 
 #### Scenario: Soft delete a room
 - **WHEN** An active room with no future reservations and user requests to delete the room
-- **THEN** The system marks the room as inactive and the room no longer appears in active room lists
+- **THEN** The system sets the room status to INACTIVE and the room no longer appears in active room lists
 
 #### Scenario: Attempt to delete room with reservations
 - **WHEN** An active room with future reservations and user attempts to delete the room
-- **THEN** The system displays an error preventing deletion and the room remains active
+- **THEN** The system displays an error preventing deletion and the room status remains ACTIVE
 
 #### Scenario: Delete room with past reservations (allowed)
 - **WHEN** An active room with only past reservations and user requests to delete the room
-- **THEN** The system marks the room as inactive and the room no longer appears in active room lists
+- **THEN** The system sets the room status to INACTIVE and the room no longer appears in active room lists
 
-#### Scenario: Restore soft-deleted room
-- **WHEN** An inactive room exists and user requests to restore the room
-- **THEN** The system marks the room as active and the room appears in active room lists
+#### Scenario: Reactivate soft-deleted room
+- **WHEN** A room with INACTIVE status exists and user requests to reactivate the room
+- **THEN** The system sets the room status to ACTIVE and the room appears in active room lists
 
 ### Requirement: Room Authorization
 **SHALL** enforce role-based access control for room management operations.
@@ -261,23 +269,23 @@
 - **THEN** The system returns details of users with active reservations including reservation times
 
 ### Requirement: Room Reactivation
-**SHALL** support reactivating soft-deleted rooms.
+**SHALL** support reactivating rooms with INACTIVE status.
 
-#### Scenario: Reactivate a soft-deleted room
-- **WHEN** An inactive room exists and an authorized user requests to reactivate it
-- **THEN** The system marks the room as active and the room appears in active room lists
+#### Scenario: Reactivate a room with INACTIVE status
+- **WHEN** A room with INACTIVE status exists and an authorized user requests to reactivate it
+- **THEN** The system sets the room status to ACTIVE and the room appears in active room lists
 
 #### Scenario: Reactivate room with past reservations
-- **WHEN** An inactive room with past reservations exists and user requests to reactivate it
-- **THEN** The system marks the room as active and preserves all reservation history
+- **WHEN** A room with INACTIVE status and past reservations exists and user requests to reactivate it
+- **THEN** The system sets the room status to ACTIVE and preserves all reservation history
 
 #### Scenario: Permanently delete a room
-- **WHEN** An inactive room exists and an admin requests permanent deletion
+- **WHEN** A room with INACTIVE status exists and an admin requests permanent deletion
 - **THEN** The system permanently removes the room and all associated data from the system
 
 #### Scenario: Cannot reactivate room with same name as active room
-- **WHEN** An inactive room has the same name as an existing active room and user attempts to reactivate it
-- **THEN** The system displays an error indicating name conflict and the room remains inactive
+- **WHEN** A room with INACTIVE status has the same name as an existing room with ACTIVE status and user attempts to reactivate it
+- **THEN** The system displays an error indicating name conflict and the room status remains INACTIVE
 
 ### Requirement: Room Bulk Operations
 **SHALL** support bulk operations for efficient room management.
@@ -299,27 +307,39 @@
 - **THEN** The system completes successful operations, reports failures with reasons, and provides partial success status
 
 ### Requirement: Room Status Management
-**SHALL** manage room availability status beyond just active/inactive.
+**SHALL** manage room availability status using RoomStatus enum (ACTIVE, INACTIVE, MAINTENANCE).
 
 #### Scenario: Inactive room does not appear in available rooms list
-- **WHEN** User requests a list of available rooms and inactive rooms exist in the system
-- **THEN** The system returns only active rooms excluding all inactive rooms
+- **WHEN** User requests a list of available rooms and rooms with INACTIVE status exist in the system
+- **THEN** The system returns only ACTIVE rooms excluding all INACTIVE and MAINTENANCE status rooms
+
+#### Scenario: Maintenance room does not appear in available rooms list
+- **WHEN** User requests a list of available rooms and rooms with MAINTENANCE status exist in the system
+- **THEN** The system returns only ACTIVE rooms excluding all MAINTENANCE status rooms
 
 #### Scenario: Cannot create reservation for inactive room
-- **WHEN** User attempts to create a reservation for an inactive room
+- **WHEN** User attempts to create a reservation for a room with INACTIVE status
 - **THEN** The system displays an error indicating the room is not available and the reservation is not created
 
+#### Scenario: Cannot create reservation for room in maintenance
+- **WHEN** User attempts to create a reservation for a room with MAINTENANCE status
+- **THEN** The system displays an error indicating the room is under maintenance and the reservation is not created
+
 #### Scenario: Existing reservations still visible for inactive room
-- **WHEN** A room is inactive and user views existing reservations
+- **WHEN** A room has INACTIVE status and user views existing reservations
 - **THEN** The system displays all reservations including those for inactive rooms with appropriate status indicators
 
-#### Scenario: Room temporarily unavailable status (maintenance)
-- **WHEN** An authorized user sets a room status to maintenance
-- **THEN** The system marks the room as temporarily unavailable and prevents new reservations during the maintenance period
+#### Scenario: Set room to maintenance status
+- **WHEN** An authorized admin sets a room status to MAINTENANCE
+- **THEN** The system updates the room status and prevents new reservations during the maintenance period
 
-#### Scenario: Reactivate temporarily unavailable room
-- **WHEN** An authorized user requests to end maintenance status for a room
+#### Scenario: Reactivate room from maintenance
+- **WHEN** An authorized admin changes a room status from MAINTENANCE to ACTIVE
 - **THEN** The system marks the room as active and new reservations can be created
+
+#### Scenario: Reactivate room from inactive
+- **WHEN** An authorized admin changes a room status from INACTIVE to ACTIVE
+- **THEN** The system marks the room as active and the room appears in active room lists
 
 ### Requirement: Room Data Integrity
 **SHALL** ensure data consistency and handle concurrent operations.

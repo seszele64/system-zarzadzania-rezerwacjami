@@ -193,6 +193,26 @@
 - **THEN** System raises AuthenticationError
 - **AND** No reservation is created
 
+#### Scenario: Admin can modify any reservation
+- **WHEN** Admin user attempts to modify another user's reservation
+- **THEN** System allows the modification
+- **AND** Changes are persisted
+
+#### Scenario: Admin can cancel any reservation
+- **WHEN** Admin user attempts to cancel another user's reservation
+- **THEN** System allows the cancellation
+- **AND** Reservation status is changed to cancelled
+
+#### Scenario: Admin can view all reservations across users
+- **WHEN** Admin user requests a list of all reservations
+- **THEN** System returns all reservations regardless of owner
+- **AND** Results can be filtered and paginated
+
+#### Scenario: Admin can create reservation for another user
+- **WHEN** Admin user creates a reservation specifying another user's ID
+- **THEN** System creates the reservation with the specified user as owner
+- **AND** The specified user can view and modify their reservation
+
 ### Requirement 8: Reservation Input Validation
 **SHALL** validate all reservation input data before processing.
 
@@ -254,7 +274,38 @@
 - **THEN** System displays "Reservations only allowed between 8:00 and 18:00 on weekdays"
 - **AND** No reservation is created
 
-### Requirement 10: Reservation Data Integrity
+### Requirement 10: Buffer Time Enforcement
+**SHALL** enforce configured buffer time between consecutive reservations for the same room.
+
+#### Scenario: Create reservation respecting buffer time from previous booking
+- **WHEN** Room has a reservation ending at 10:00 with 15-minute buffer configured
+- **AND** User attempts to create reservation starting at 10:10
+- **THEN** System displays validation error "Please allow at least 15 minutes between reservations"
+- **AND** No reservation is created
+
+#### Scenario: Create reservation respecting buffer time to next booking
+- **WHEN** Room has a reservation starting at 11:00 with 15-minute buffer configured
+- **AND** User attempts to create reservation ending at 10:55
+- **THEN** System displays validation error "Please allow at least 15 minutes between reservations"
+- **AND** No reservation is created
+
+#### Scenario: Create reservation with sufficient buffer
+- **WHEN** Room has a reservation ending at 10:00 with 15-minute buffer configured
+- **AND** User creates reservation starting at 10:15 or later
+- **THEN** System creates the reservation successfully
+- **AND** Buffer time is enforced
+
+#### Scenario: Update reservation violating buffer time
+- **WHEN** User extends reservation end_time into buffer period of next reservation
+- **THEN** System displays validation error about buffer time violation
+- **AND** Reservation remains unchanged
+
+#### Scenario: Adjacent reservations allowed when buffer time is zero
+- **WHEN** Buffer time is configured as 0 minutes
+- **AND** User creates back-to-back reservations
+- **THEN** System allows the booking without buffer validation
+
+### Requirement 11: Reservation Data Integrity
 **SHALL** maintain data consistency across operations and state transitions.
 
 #### Scenario: Cancel already-cancelled reservation
@@ -284,7 +335,7 @@
 - **THEN** System returns only reservations created before deletion
 - **AND** No new reservations can be created for deleted room
 
-### Requirement 11: Reservation Error Handling
+### Requirement 12: Reservation Error Handling
 **SHALL** handle system failures gracefully with proper rollback.
 
 #### Scenario: Database connection lost during transaction
@@ -310,7 +361,7 @@
 - **AND** Failure is logged for retry
 - **AND** User sees reservation confirmation with note about notification
 
-### Requirement 12: Reservation Extended Validation
+### Requirement 13: Reservation Extended Validation
 **SHALL** protect against malicious or malformed input.
 
 #### Scenario: SQL injection prevention
@@ -338,7 +389,7 @@
 - **THEN** System displays validation error "Field cannot be empty"
 - **AND** No reservation is created
 
-### Requirement 13: Reservation User Constraints
+### Requirement 14: Reservation User Constraints
 **SHALL** prevent users from exceeding booking limits.
 
 #### Scenario: User double-books themselves
@@ -356,7 +407,7 @@
 - **THEN** System displays "Maximum 20 active reservations allowed"
 - **AND** User must cancel existing reservation first
 
-### Requirement 14: Reservation Time Edge Cases
+### Requirement 15: Reservation Time Edge Cases
 **SHALL** handle unusual time-related scenarios correctly.
 
 #### Scenario: Reservation spanning midnight
@@ -393,6 +444,29 @@
 - **WHEN** User has reservation ending at 10:00 and books another starting at 10:00
 - **THEN** System allows the booking
 - **AND** Displays both reservations consecutively in user's list
+
+### Requirement 16: Reservation Audit Trail
+**SHALL** track all reservation modifications with user and timestamp.
+
+#### Scenario: Track reservation creation user and timestamp
+- **WHEN** A user creates a new reservation
+- **THEN** The system records the creating user ID and timestamp in the reservation's audit trail
+
+#### Scenario: Track reservation modification user and timestamp
+- **WHEN** A user modifies an existing reservation
+- **THEN** The system records the modifying user ID, timestamp, and changed fields
+
+#### Scenario: Track reservation cancellation user and timestamp
+- **WHEN** A user cancels a reservation
+- **THEN** The system records the cancelling user ID and timestamp
+
+#### Scenario: View reservation modification history
+- **WHEN** A user requests the modification history of a reservation
+- **THEN** The system returns a chronological list of all modifications with user, timestamp, and changed fields
+
+#### Scenario: Audit trail preserved after cancellation
+- **WHEN** A reservation is cancelled
+- **THEN** The system preserves the complete audit trail including creation and all modifications
 
 ## MODIFIED Requirements
 

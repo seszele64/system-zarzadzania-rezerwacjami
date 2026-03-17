@@ -16,8 +16,8 @@
 - [ ] Create models/exceptions.py with custom exceptions
 - [ ] Create models/room.py with Room Pydantic/SQLModel
 - [ ] Create models/reservation.py with Reservation Pydantic/SQLModel
-- [ ] Write unit tests for Room model
-- [ ] Write unit tests for Reservation model
+- [x] Write unit tests for Room model
+- [x] Write unit tests for Reservation model
 
 ## 3. Repository Layer
 

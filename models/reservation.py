@@ -68,7 +68,12 @@ class Reservation(SQLModel, table=True):
         description="Timestamp when the reservation was last updated",
     )
 
-    @field_validator("title")
+    class Config:
+        """SQLModel configuration."""
+
+        validate_assignment = True
+
+    @field_validator("title", mode="before")
     @classmethod
     def validate_title(cls, v: str) -> str:
         """Validate that title is not empty after stripping whitespace.
@@ -82,9 +87,9 @@ class Reservation(SQLModel, table=True):
         Raises:
             ValueError: If title is empty after stripping whitespace.
         """
-        if not v or not v.strip():
+        if not v or not str(v).strip():
             raise ValueError("Title cannot be empty")
-        return v.strip()
+        return str(v).strip()
 
     @model_validator(mode="after")
     def validate_time_range(self) -> "Reservation":
@@ -96,8 +101,10 @@ class Reservation(SQLModel, table=True):
         Raises:
             ValueError: If end_time is not after start_time.
         """
-        if self.end_time <= self.start_time:
-            raise ValueError("End time must be after start time")
+        # SQLModel table models may have None values during validation
+        if self.start_time is not None and self.end_time is not None:
+            if self.end_time <= self.start_time:
+                raise ValueError("End time must be after start time")
         return self
 
     def overlaps_with(

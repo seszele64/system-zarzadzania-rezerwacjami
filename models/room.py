@@ -6,6 +6,8 @@ from datetime import datetime
 from enum import Enum
 from typing import TYPE_CHECKING
 
+from pydantic import field_validator
+from sqlalchemy import Column, JSON
 from sqlmodel import Field, SQLModel
 
 if TYPE_CHECKING:
@@ -65,6 +67,7 @@ class Room(SQLModel, table=True):
     location: str = Field(description="Physical location of the room")
     amenities: list[str] = Field(
         default_factory=list,
+        sa_column=Column(JSON),
         description="List of available amenities",
     )
     status: RoomStatus = Field(
@@ -83,6 +86,19 @@ class Room(SQLModel, table=True):
         default_factory=datetime.now,
         description="Timestamp when the room was last updated",
     )
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, v: str) -> str:
+        """Validate and trim room name.
+
+        Args:
+            v: The name string to validate.
+
+        Returns:
+            The validated and trimmed name string.
+        """
+        return v.strip()
 
     class Config:
         """SQLModel configuration."""

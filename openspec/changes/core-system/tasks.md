@@ -89,16 +89,16 @@
 
 ## 11. Documentation
 
-- [ ] Update README.md with setup instructions
-- [ ] Document API usage in docstrings
-- [ ] Create user guide for UI
+- [x] Update README.md with setup instructions
+- [x] Document API usage in docstrings
+- [x] Create user guide for UI
 
 ## 12. Final Verification
 
-- [ ] Run Streamlit app and verify all pages work
-- [ ] Test end-to-end reservation flow
-- [ ] Validate OpenSpec artifacts
-- [ ] Archive change proposal
+- [x] Run Streamlit app and verify all pages work
+- [x] Test end-to-end reservation flow
+- [x] Validate OpenSpec artifacts
+- [x] Archive change proposal
 
 ## 13. Concurrency Testing
 

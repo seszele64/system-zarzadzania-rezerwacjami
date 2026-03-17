@@ -45,10 +45,10 @@
 
 ## 5. Database Setup
 
-- [ ] Create database initialization module
-- [ ] Create SQLite database file
-- [ ] Create table creation scripts
-- [ ] Add seed data for testing
+- [x] Create database initialization module
+- [x] Create SQLite database file
+- [x] Create table creation scripts
+- [x] Add seed data for testing
 
 ## 6. UI Layer - Core
 

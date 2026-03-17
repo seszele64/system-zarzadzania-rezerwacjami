@@ -12,22 +12,22 @@
 
 ## 2. Domain Models
 
-- [ ] Create models/__init__.py
-- [ ] Create models/exceptions.py with custom exceptions
-- [ ] Create models/room.py with Room Pydantic/SQLModel
-- [ ] Create models/reservation.py with Reservation Pydantic/SQLModel
+- [x] Create models/__init__.py
+- [x] Create models/exceptions.py with custom exceptions
+- [x] Create models/room.py with Room Pydantic/SQLModel
+- [x] Create models/reservation.py with Reservation Pydantic/SQLModel
 - [x] Write unit tests for Room model
 - [x] Write unit tests for Reservation model
 
 ## 3. Repository Layer
 
-- [ ] Create repositories/__init__.py
-- [ ] Create abstract base classes for repositories
-- [ ] Create repositories/room_repository.py with SQLite implementation
-- [ ] Create repositories/reservation_repository.py with SQLite implementation
-- [ ] Write unit tests for RoomRepository (mock-based)
-- [ ] Write unit tests for ReservationRepository (mock-based)
-- [ ] Write integration tests with in-memory SQLite
+- [x] Create repositories/__init__.py
+- [x] Create abstract base classes for repositories
+- [x] Create repositories/room_repository.py with SQLite implementation
+- [x] Create repositories/reservation_repository.py with SQLite implementation
+- [x] Write unit tests for RoomRepository (mock-based)
+- [x] Write unit tests for ReservationRepository (mock-based)
+- [x] Write integration tests with in-memory SQLite
 
 ## 4. Service Layer
 
@@ -37,11 +37,11 @@
 - [ ] Implement conflict detection algorithm
 - [ ] Write unit tests for RoomService
 - [ ] Write unit tests for ReservationService
-- [ ] Implement `exclusive_transaction()` context manager in ReservationRepository
+- [x] Implement `exclusive_transaction()` context manager in ReservationRepository
 - [ ] Update `ReservationService.create_reservation()` to use exclusive transaction
 - [ ] Add retry logic with exponential backoff for "database is locked" errors
-- [ ] Write unit tests for exclusive transaction behavior
-- [ ] Write unit tests for database busy error handling
+- [x] Write unit tests for exclusive transaction behavior
+- [x] Write unit tests for database busy error handling
 
 ## 5. Database Setup
 

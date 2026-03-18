@@ -67,10 +67,18 @@ streamlit run main.py --server.headless true
 
 ## Running Tests
 
+The project has **128 tests** covering unit, integration, and concurrency scenarios.
+
 Run the full test suite with coverage report:
 
 ```bash
 pytest --cov=. --cov-report=html --cov-report=term
+```
+
+Run tests with shorter traceback:
+
+```bash
+pytest --tb=short
 ```
 
 Run tests verbosely:
@@ -160,11 +168,11 @@ system-zarzadzania-rezerwacjami/
 │
 ├── database.py                  # Database initialization
 │
-└── tests/                       # Test suite
-    ├── conftest.py             # Shared fixtures
-    ├── test_models/
-    ├── test_services/
-    └── test_repositories/
+├── examples/                    # Demo scripts and examples
+│   ├── demo_use_cases.py      # Comprehensive system demo
+│   └── README.md              # Demo documentation
+│
+└── tests/                       # Test suite (128 tests)
 ```
 
 ## Usage Guide
@@ -189,9 +197,27 @@ system-zarzadzania-rezerwacjami/
 - **Filter by Capacity**: Filter rooms by minimum capacity needed
 - **Filter by Amenities**: Filter rooms by available amenities (projector, whiteboard, etc.)
 
+## Examples
+
+A comprehensive demo script is available in the `examples/` directory that showcases all system features:
+
+- Room management (create, update, delete)
+- Reservation creation and cancellation
+- Availability checking
+- Error handling scenarios
+- Concurrency demonstration
+
+Run the demo:
+
+```bash
+python examples/demo_use_cases.py
+```
+
+See [examples/README.md](./examples/README.md) for details.
+
 ## Architecture
 
-The system follows a layered architecture:
+The system follows a layered architecture with a comprehensive test suite (128 tests covering unit, integration, and concurrency scenarios):
 
 1. **Models**: Domain entities with Pydantic validation (Room, Reservation)
 2. **Repositories**: Data access layer using SQLModel/SQLite
@@ -208,6 +234,12 @@ The system handles concurrent bookings through:
 ## Development
 
 See [AGENTS.md](./AGENTS.md) for detailed coding standards, testing guidelines, and development workflows.
+
+## Documentation
+
+- **[AGENTS.md](./AGENTS.md)** - Developer guidelines, coding standards, and testing guidelines
+- **[openspec/](./openspec/)** - OpenSpec specifications for room, reservation, and availability features
+- **[examples/](./examples/)** - Demo scripts and usage examples
 
 ## License
 

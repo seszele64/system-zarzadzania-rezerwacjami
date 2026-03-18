@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from typing import Any
 
-import pytest
+import pytest  # noqa: F401
 from sqlalchemy.orm import Session
 
 from models import Reservation
@@ -40,8 +40,9 @@ class TestExclusiveTransaction:
         should be blocked until the transaction completes.
         """
         # Create a room first
-        from models import Room
         from sqlmodel import Session
+
+        from models import Room
 
         with Session(concurrency_engine) as session:
             room = Room(
@@ -59,7 +60,6 @@ class TestExclusiveTransaction:
             "blocked_thread_done": False,
             "blocked_thread_wait_time": 0,
         }
-        lock = threading.Lock()
         barrier = threading.Barrier(2)
 
         def holding_thread() -> None:
@@ -272,7 +272,6 @@ class TestExclusiveTransaction:
             lock_held.wait()  # Wait for lock to be held
             barrier.wait()  # Signal we're ready
 
-            start = time.time()
             try:
                 with repo.exclusive_transaction():
                     pass

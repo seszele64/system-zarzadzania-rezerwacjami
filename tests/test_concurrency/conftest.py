@@ -11,15 +11,13 @@ import threading
 from contextlib import contextmanager
 from datetime import datetime
 from typing import Any
-from uuid import uuid4
 
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel
 
-from models import Reservation, Room
-from models.exceptions import RoomUnavailableError
+from models import Room
 from repositories import SQLiteReservationRepository, SQLiteRoomRepository
 from services.reservation_service import ReservationService
 

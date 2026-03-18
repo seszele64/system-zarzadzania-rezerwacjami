@@ -538,21 +538,20 @@ class TestSQLiteReservationRepositoryExclusiveTransaction:
         session,
     ) -> None:
         """Test that database locked error is converted to RoomReservationError."""
-        # Mock the OperationalError to be raised during exec_driver_sql
+        # Mock the OperationalError to be raised during session.commit()
+        # The exclusive_transaction will call commit() when exiting the context
         error = sqlite3.OperationalError("database is locked")
 
-        # Get the actual connection and mock exec_driver_sql
-        connection = session.connection()
         with (
             patch.object(
-                connection,
-                "exec_driver_sql",
+                session,
+                "commit",
                 side_effect=error,
             ),
             pytest.raises(RoomReservationError) as exc_info,
             repository.exclusive_transaction(),
         ):
-            pass
+            pass  # The error will be raised during commit on exit
 
         assert "system is busy" in str(exc_info.value).lower()
 

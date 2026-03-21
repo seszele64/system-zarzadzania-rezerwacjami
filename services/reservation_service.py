@@ -19,6 +19,7 @@ from uuid import uuid4
 from models import Reservation, Room
 from models.exceptions import (
     InvalidReservationError,
+    ReservationNotFoundError,
     RoomNotFoundError,
     RoomReservationError,
     RoomUnavailableError,
@@ -306,14 +307,14 @@ class ReservationService:
             The cancelled reservation.
 
         Raises:
-            RoomNotFoundError: If the reservation does not exist.
+            ReservationNotFoundError: If the reservation does not exist.
 
         Example:
             >>> cancelled = service.cancel_reservation("res-001")
         """
         reservation = self._reservation_repo.get(reservation_id)
         if reservation is None:
-            raise RoomNotFoundError(f"Reservation '{reservation_id}' not found")
+            raise ReservationNotFoundError(f"Reservation '{reservation_id}' not found")
 
         reservation.cancel()
         return self._reservation_repo.save(reservation)

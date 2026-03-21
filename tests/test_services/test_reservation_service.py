@@ -16,6 +16,7 @@ import pytest
 from models import Reservation, Room
 from models.exceptions import (
     InvalidReservationError,
+    ReservationNotFoundError,
     RoomNotFoundError,
     RoomReservationError,
     RoomUnavailableError,
@@ -475,7 +476,7 @@ class TestReservationService:
         mock_reservation_repo.get.return_value = None
 
         # Act & Assert
-        with pytest.raises(RoomNotFoundError) as exc_info:
+        with pytest.raises(ReservationNotFoundError) as exc_info:
             reservation_service.cancel_reservation("non-existent")
 
         assert "non-existent" in str(exc_info.value)

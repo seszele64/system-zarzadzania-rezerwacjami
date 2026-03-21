@@ -188,12 +188,12 @@ class SQLiteRoomRepository(RoomRepository):
         results = self._session.exec(statement)
         return list(results.scalars().all())
 
-    def filter_by_status(self, status: str) -> list[Room]:
+    def filter_by_status(self, status: str | RoomStatus) -> list[Room]:
         """Filter rooms by status.
 
         Args:
             status: The RoomStatus value to filter by (e.g., "active",
-                "inactive", "maintenance").
+                "inactive", "maintenance"). Can be a RoomStatus enum or string.
 
         Returns:
             List of rooms with the specified status.
@@ -202,11 +202,21 @@ class SQLiteRoomRepository(RoomRepository):
             >>> from models import RoomStatus
             >>> maintenance_rooms = repo.filter_by_status(RoomStatus.MAINTENANCE)
         """
-        try:
-            room_status = RoomStatus(status)
-        except ValueError:
-            return []
+        if status is not None:
+            # Handle enum directly
+            if isinstance(status, RoomStatus):
+                room_status = status
+            elif isinstance(status, str):
+                try:
+                    room_status = RoomStatus(status)
+                except (ValueError, TypeError):
+                    return []
+            else:
+                raise TypeError(
+                    f"status must be str or RoomStatus, got {type(status).__name__}"
+                )
 
-        statement = select(Room).where(Room.status == room_status)
-        results = self._session.exec(statement)
-        return list(results.scalars().all())
+            statement = select(Room).where(Room.status == room_status)
+            results = self._session.exec(statement)
+            return list(results.scalars().all())
+        return []

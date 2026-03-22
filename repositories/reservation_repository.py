@@ -409,9 +409,6 @@ class SQLiteReservationRepository(ReservationRepository):
                 ) from e
 
             raise
-        finally:
-            if acquired:
-                _reservation_lock.release()
 
         finally:
             if lock_file_handle:

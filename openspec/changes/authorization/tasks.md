@@ -19,10 +19,10 @@
 
 ## Phase 3: Authorization Decorators
 
-- [ ] 3.1 Create `services/decorators.py` with `require_admin` decorator factory
-- [ ] 3.2 Create `require_auth` decorator factory
-- [ ] 3.3 Create `require_owner_or_admin` decorator factory
-- [ ] 3.4 Write unit tests for decorators in `tests/test_services/test_decorators.py`
+- [x] 3.1 Create `services/decorators.py` with `require_admin` decorator factory
+- [x] 3.2 Create `require_auth` decorator factory
+- [x] 3.3 Create `require_owner_or_admin` decorator factory
+- [x] 3.4 Write unit tests for decorators in `tests/test_services/test_decorators.py`
 
 ## Phase 4: RoomService Authorization Integration
 

@@ -8,7 +8,7 @@ contention.
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 from unittest.mock import MagicMock, create_autospec, patch
 
 import pytest
@@ -24,6 +24,8 @@ from models.exceptions import (
 from repositories import ReservationRepository, RoomRepository
 from services import ReservationService
 from services.reservation_service import retry_on_locked
+from validation.business_rules_validator import BusinessRulesValidator
+from tests.conftest import get_valid_reservation_times
 
 
 class TestReservationService:
@@ -58,9 +60,11 @@ class TestReservationService:
         reservation_service: ReservationService,
         mock_reservation_repo: MagicMock,
         mock_room_repo: MagicMock,
+        valid_reservation_times: tuple[datetime, datetime],
     ) -> None:
         """Test successful reservation creation."""
         # Arrange
+        start_time, end_time = valid_reservation_times
         room = Room(
             id="room-001",
             name="Conference Room",
@@ -74,16 +78,16 @@ class TestReservationService:
             room_id="room-001",
             user_id="user-001",
             title="Meeting",
-            start_time=datetime(2024, 1, 15, 9, 0),
-            end_time=datetime(2024, 1, 15, 10, 0),
+            start_time=start_time,
+            end_time=end_time,
         )
 
         # Act
         result = reservation_service.create_reservation(
             room_id="room-001",
             user_id="user-001",
-            start_time=datetime(2024, 1, 15, 9, 0),
-            end_time=datetime(2024, 1, 15, 10, 0),
+            start_time=start_time,
+            end_time=end_time,
             title="Meeting",
         )
 
@@ -99,9 +103,11 @@ class TestReservationService:
         self,
         reservation_service: ReservationService,
         mock_room_repo: MagicMock,
+        valid_reservation_times: tuple[datetime, datetime],
     ) -> None:
         """Test creating a reservation for non-existent room."""
         # Arrange
+        start_time, end_time = valid_reservation_times
         mock_room_repo.get.return_value = None
 
         # Act & Assert
@@ -109,8 +115,8 @@ class TestReservationService:
             reservation_service.create_reservation(
                 room_id="non-existent",
                 user_id="user-001",
-                start_time=datetime(2024, 1, 15, 9, 0),
-                end_time=datetime(2024, 1, 15, 10, 0),
+                start_time=start_time,
+                end_time=end_time,
                 title="Meeting",
             )
 
@@ -132,13 +138,17 @@ class TestReservationService:
         )
         mock_room_repo.get.return_value = room
 
+        # Use valid start time but end time before start
+        start_time, _ = get_valid_reservation_times()
+        end_time = start_time - timedelta(hours=1)
+
         # Act & Assert
         with pytest.raises(InvalidReservationError) as exc_info:
             reservation_service.create_reservation(
                 room_id="room-001",
                 user_id="user-001",
-                start_time=datetime(2024, 1, 15, 10, 0),  # End before start
-                end_time=datetime(2024, 1, 15, 9, 0),
+                start_time=start_time,
+                end_time=end_time,
                 title="Meeting",
             )
 
@@ -149,9 +159,11 @@ class TestReservationService:
         reservation_service: ReservationService,
         mock_reservation_repo: MagicMock,
         mock_room_repo: MagicMock,
+        valid_reservation_times: tuple[datetime, datetime],
     ) -> None:
         """Test creating a reservation when room is not available."""
         # Arrange
+        start_time, end_time = valid_reservation_times
         room = Room(
             id="room-001",
             name="Conference Room",
@@ -165,8 +177,8 @@ class TestReservationService:
             room_id="room-001",
             user_id="user-002",
             title="Existing Meeting",
-            start_time=datetime(2024, 1, 15, 9, 0),
-            end_time=datetime(2024, 1, 15, 10, 0),
+            start_time=start_time,
+            end_time=end_time,
         )
         mock_reservation_repo.find_by_room_and_timerange.return_value = [
             existing_reservation
@@ -177,8 +189,8 @@ class TestReservationService:
             reservation_service.create_reservation(
                 room_id="room-001",
                 user_id="user-001",
-                start_time=datetime(2024, 1, 15, 9, 0),
-                end_time=datetime(2024, 1, 15, 10, 0),
+                start_time=start_time,
+                end_time=end_time,
                 title="Meeting",
             )
 
@@ -190,9 +202,11 @@ class TestReservationService:
         reservation_service: ReservationService,
         mock_reservation_repo: MagicMock,
         mock_room_repo: MagicMock,
+        valid_reservation_times: tuple[datetime, datetime],
     ) -> None:
         """Test that create_reservation uses exclusive transaction."""
         # Arrange
+        start_time, end_time = valid_reservation_times
         room = Room(
             id="room-001",
             name="Conference Room",
@@ -207,8 +221,8 @@ class TestReservationService:
         reservation_service.create_reservation(
             room_id="room-001",
             user_id="user-001",
-            start_time=datetime(2024, 1, 15, 9, 0),
-            end_time=datetime(2024, 1, 15, 10, 0),
+            start_time=start_time,
+            end_time=end_time,
             title="Meeting",
         )
 
@@ -684,3 +698,665 @@ class TestRetryOnLockedDecorator:
         second_delay = mock_sleep.call_args_list[1][0][0]
         # Second delay should be roughly double the first (with jitter)
         assert second_delay > first_delay
+
+
+class TestBusinessRulesValidatorIntegration:
+    """Test suite for BusinessRulesValidator integration in ReservationService."""
+
+    @pytest.fixture
+    def mock_reservation_repo(self) -> MagicMock:
+        """Create a mock ReservationRepository."""
+        mock = create_autospec(ReservationRepository, instance=True)
+        mock.exclusive_transaction = MagicMock()
+        mock.exclusive_transaction.return_value.__enter__ = MagicMock(return_value=None)
+        mock.exclusive_transaction.return_value.__exit__ = MagicMock(return_value=False)
+        return mock
+
+    @pytest.fixture
+    def mock_room_repo(self) -> MagicMock:
+        """Create a mock RoomRepository."""
+        return create_autospec(RoomRepository, instance=True)
+
+    @pytest.fixture
+    def validator(self) -> BusinessRulesValidator:
+        """Create a BusinessRulesValidator with default settings."""
+        return BusinessRulesValidator()
+
+    @pytest.fixture
+    def reservation_service(
+        self,
+        mock_reservation_repo: MagicMock,
+        mock_room_repo: MagicMock,
+        validator: BusinessRulesValidator,
+    ) -> ReservationService:
+        """Create a ReservationService with validator."""
+        return ReservationService(
+            mock_reservation_repo, mock_room_repo, validator=validator
+        )
+
+    def test_valid_reservation_passes_validation(
+        self,
+        reservation_service: ReservationService,
+        mock_room_repo: MagicMock,
+        valid_reservation_times: tuple[datetime, datetime],
+    ) -> None:
+        """Test that a valid reservation passes validation."""
+        # Arrange
+        start_time, end_time = valid_reservation_times
+        room = Room(
+            id="room-001",
+            name="Conference Room",
+            capacity=10,
+            location="Floor 1",
+        )
+        mock_room_repo.get.return_value = room
+        reservation_service._reservation_repo.find_by_room_and_timerange.return_value = []
+        reservation_service._reservation_repo.save.return_value = MagicMock(
+            spec=Reservation
+        )
+
+        # Act & Assert - should not raise
+        reservation_service.create_reservation(
+            room_id="room-001",
+            user_id="user-001",
+            start_time=start_time,
+            end_time=end_time,
+            title="Valid Meeting",
+        )
+
+    def test_exceeds_90_day_advance_limit_fails(
+        self,
+        reservation_service: ReservationService,
+        mock_room_repo: MagicMock,
+    ) -> None:
+        """Test that reservation exceeding 90-day advance limit fails."""
+        # Arrange - 104 days in the future
+        start_time = datetime.now() + timedelta(days=104)
+        # Move to next Monday if weekend
+        if start_time.weekday() >= 5:
+            start_time += timedelta(days=7 - start_time.weekday())
+        start_time = start_time.replace(hour=10, minute=0, second=0, microsecond=0)
+        end_time = start_time + timedelta(hours=1)
+
+        room = Room(
+            id="room-001", name="Conference Room", capacity=10, location="Floor 1"
+        )
+        mock_room_repo.get.return_value = room
+
+        # Act & Assert
+        with pytest.raises(InvalidReservationError) as exc_info:
+            reservation_service.create_reservation(
+                room_id="room-001",
+                user_id="user-001",
+                start_time=start_time,
+                end_time=end_time,
+                title="Far Future Meeting",
+            )
+
+        assert "90 days" in str(exc_info.value)
+
+    def test_less_than_1_hour_notice_fails(
+        self,
+        reservation_service: ReservationService,
+        mock_room_repo: MagicMock,
+    ) -> None:
+        """Test that reservation with less than 1-hour notice fails."""
+        # We need a start_time that is:
+        # 1. Less than 1 hour from now (to fail the notice rule)
+        # 2. On a weekday during business hours (to avoid failing that rule first)
+        #
+        # Strategy: Calculate what tomorrow's business hours would be, but since
+        # we can't go back in time, we use the validator directly to test the rule.
+        #
+        # Alternative: Create a time that is 30 minutes from now but also
+        # on a weekday at 10 AM. The issue is these conflict if now is late evening.
+        #
+        # Best approach: Test the validator directly to isolate the rule test.
+        from validation.business_rules_validator import BusinessRulesValidator
+
+        validator = BusinessRulesValidator()
+
+        # Create a time 30 minutes from now
+        start_time = datetime.now() + timedelta(minutes=30)
+        end_time = start_time + timedelta(hours=1)
+
+        # Validate directly with the validator to test the notice rule in isolation
+        errors = validator.validate(start_time, end_time)
+
+        # Should have at least the 1-hour notice error
+        assert any("1 hour" in err for err in errors), (
+            f"Expected 1 hour notice error, got: {errors}"
+        )
+
+    def test_exceeds_8_hour_max_duration_fails(
+        self,
+        reservation_service: ReservationService,
+        mock_room_repo: MagicMock,
+    ) -> None:
+        """Test that reservation exceeding 8-hour maximum duration fails."""
+        # Arrange - 9 hour duration (exceeds 8 hour max)
+        start_time, _ = get_valid_reservation_times(duration_hours=1)
+        end_time = start_time + timedelta(hours=9)  # 9 hours - exceeds limit
+
+        room = Room(
+            id="room-001", name="Conference Room", capacity=10, location="Floor 1"
+        )
+        mock_room_repo.get.return_value = room
+
+        # Act & Assert
+        with pytest.raises(InvalidReservationError) as exc_info:
+            reservation_service.create_reservation(
+                room_id="room-001",
+                user_id="user-001",
+                start_time=start_time,
+                end_time=end_time,
+                title="Too Long Meeting",
+            )
+
+        assert "8 hours" in str(exc_info.value)
+
+    def test_less_than_15_minute_min_duration_fails(
+        self,
+        reservation_service: ReservationService,
+        mock_room_repo: MagicMock,
+    ) -> None:
+        """Test that reservation shorter than 15-minute minimum duration fails."""
+        # Arrange - 10 minute duration (less than 15 minute min)
+        start_time, _ = get_valid_reservation_times(duration_hours=1)
+        end_time = start_time + timedelta(minutes=10)  # 10 minutes - below minimum
+
+        room = Room(
+            id="room-001", name="Conference Room", capacity=10, location="Floor 1"
+        )
+        mock_room_repo.get.return_value = room
+
+        # Act & Assert
+        with pytest.raises(InvalidReservationError) as exc_info:
+            reservation_service.create_reservation(
+                room_id="room-001",
+                user_id="user-001",
+                start_time=start_time,
+                end_time=end_time,
+                title="Too Short Meeting",
+            )
+
+        assert "15 minutes" in str(exc_info.value)
+
+    def test_outside_business_hours_fails_weekend(
+        self,
+        reservation_service: ReservationService,
+        mock_room_repo: MagicMock,
+    ) -> None:
+        """Test that reservation on weekend (outside business hours) fails."""
+        # Arrange - next Saturday at 10:00 AM
+        start_time = datetime.now() + timedelta(days=1)
+        while start_time.weekday() != 5:  # Find Saturday
+            start_time += timedelta(days=1)
+        start_time = start_time.replace(hour=10, minute=0, second=0, microsecond=0)
+        end_time = start_time + timedelta(hours=1)
+
+        room = Room(
+            id="room-001", name="Conference Room", capacity=10, location="Floor 1"
+        )
+        mock_room_repo.get.return_value = room
+
+        # Act & Assert
+        with pytest.raises(InvalidReservationError) as exc_info:
+            reservation_service.create_reservation(
+                room_id="room-001",
+                user_id="user-001",
+                start_time=start_time,
+                end_time=end_time,
+                title="Weekend Meeting",
+            )
+
+        assert "weekdays" in str(exc_info.value)
+
+    def test_outside_business_hours_after_hours_fails(
+        self,
+        reservation_service: ReservationService,
+        mock_room_repo: MagicMock,
+    ) -> None:
+        """Test that reservation starting after business hours fails."""
+        # Arrange - Monday at 6:30 PM (after 6:00 PM business hours end)
+        start_time = datetime.now() + timedelta(days=1)
+        while start_time.weekday() != 0:  # Find Monday
+            start_time += timedelta(days=1)
+        start_time = start_time.replace(hour=18, minute=30, second=0, microsecond=0)
+        end_time = start_time + timedelta(hours=1)
+
+        room = Room(
+            id="room-001", name="Conference Room", capacity=10, location="Floor 1"
+        )
+        mock_room_repo.get.return_value = room
+
+        # Act & Assert
+        with pytest.raises(InvalidReservationError) as exc_info:
+            reservation_service.create_reservation(
+                room_id="room-001",
+                user_id="user-001",
+                start_time=start_time,
+                end_time=end_time,
+                title="After Hours Meeting",
+            )
+
+        assert "8:00 and 18:00" in str(exc_info.value)
+
+    def test_combined_error_messages_returned(
+        self,
+        reservation_service: ReservationService,
+        mock_room_repo: MagicMock,
+    ) -> None:
+        """Test that combined error messages are returned when multiple rules fail."""
+        # Arrange - 9 hour duration AND starting after hours
+        start_time = datetime.now() + timedelta(days=1)
+        while start_time.weekday() != 0:  # Find Monday
+            start_time += timedelta(days=1)
+        start_time = start_time.replace(hour=14, minute=0, second=0, microsecond=0)
+        # 9 hours would go until 23:00, exceeding business hours
+        end_time = start_time + timedelta(hours=9)
+
+        room = Room(
+            id="room-001", name="Conference Room", capacity=10, location="Floor 1"
+        )
+        mock_room_repo.get.return_value = room
+
+        # Act & Assert
+        with pytest.raises(InvalidReservationError) as exc_info:
+            reservation_service.create_reservation(
+                room_id="room-001",
+                user_id="user-001",
+                start_time=start_time,
+                end_time=end_time,
+                title="Multiple Violations Meeting",
+            )
+
+        error_msg = str(exc_info.value)
+        # Should contain at least one business rule violation
+        assert "8 hours" in error_msg or "18:00" in error_msg
+
+
+class TestAuditTrail:
+    """Test suite for audit trail functionality in ReservationService."""
+
+    @pytest.fixture
+    def mock_reservation_repo(self) -> MagicMock:
+        """Create a mock ReservationRepository."""
+        mock = create_autospec(ReservationRepository, instance=True)
+        mock.exclusive_transaction = MagicMock()
+        mock.exclusive_transaction.return_value.__enter__ = MagicMock(return_value=None)
+        mock.exclusive_transaction.return_value.__exit__ = MagicMock(return_value=False)
+        return mock
+
+    @pytest.fixture
+    def mock_room_repo(self) -> MagicMock:
+        """Create a mock RoomRepository."""
+        return create_autospec(RoomRepository, instance=True)
+
+    @pytest.fixture
+    def reservation_service(
+        self,
+        mock_reservation_repo: MagicMock,
+        mock_room_repo: MagicMock,
+    ) -> ReservationService:
+        """Create a ReservationService with mocked repositories."""
+        return ReservationService(mock_reservation_repo, mock_room_repo)
+
+    def test_create_reservation_sets_created_by_when_provided(
+        self,
+        reservation_service: ReservationService,
+        mock_reservation_repo: MagicMock,
+        mock_room_repo: MagicMock,
+        valid_reservation_times: tuple[datetime, datetime],
+    ) -> None:
+        """Test that create_reservation sets created_by when provided."""
+        # Arrange
+        start_time, end_time = valid_reservation_times
+        room = Room(
+            id="room-001",
+            name="Conference Room",
+            capacity=10,
+            location="Floor 1",
+        )
+        mock_room_repo.get.return_value = room
+        mock_reservation_repo.find_by_room_and_timerange.return_value = []
+
+        def save_handler(reservation: Reservation) -> Reservation:
+            # Verify created_by was set
+            assert reservation.created_by == "user-123"
+            return reservation
+
+        mock_reservation_repo.save.side_effect = save_handler
+
+        # Act
+        reservation_service.create_reservation(
+            room_id="room-001",
+            user_id="user-001",
+            start_time=start_time,
+            end_time=end_time,
+            title="Meeting",
+            created_by="user-123",
+        )
+
+        # Assert - side effect handler verified created_by was set
+        mock_reservation_repo.save.assert_called_once()
+
+    def test_create_reservation_leaves_created_by_none_when_not_provided(
+        self,
+        reservation_service: ReservationService,
+        mock_reservation_repo: MagicMock,
+        mock_room_repo: MagicMock,
+        valid_reservation_times: tuple[datetime, datetime],
+    ) -> None:
+        """Test that create_reservation leaves created_by None when not provided."""
+        # Arrange
+        start_time, end_time = valid_reservation_times
+        room = Room(
+            id="room-001",
+            name="Conference Room",
+            capacity=10,
+            location="Floor 1",
+        )
+        mock_room_repo.get.return_value = room
+        mock_reservation_repo.find_by_room_and_timerange.return_value = []
+
+        def save_handler(reservation: Reservation) -> Reservation:
+            # Verify created_by was NOT set
+            assert reservation.created_by is None
+            return reservation
+
+        mock_reservation_repo.save.side_effect = save_handler
+
+        # Act
+        reservation_service.create_reservation(
+            room_id="room-001",
+            user_id="user-001",
+            start_time=start_time,
+            end_time=end_time,
+            title="Meeting",
+            # created_by not provided
+        )
+
+        mock_reservation_repo.save.assert_called_once()
+
+    def test_cancel_reservation_sets_updated_by_when_provided(
+        self,
+        reservation_service: ReservationService,
+        mock_reservation_repo: MagicMock,
+        valid_reservation_times: tuple[datetime, datetime],
+    ) -> None:
+        """Test that cancel_reservation sets updated_by when provided."""
+        # Arrange
+        start_time, end_time = valid_reservation_times
+        existing_reservation = Reservation(
+            id="res-001",
+            room_id="room-001",
+            user_id="user-001",
+            title="Meeting",
+            start_time=start_time,
+            end_time=end_time,
+            status="confirmed",
+        )
+        mock_reservation_repo.get.return_value = existing_reservation
+
+        def save_handler(reservation: Reservation) -> Reservation:
+            # Verify updated_by was set
+            assert reservation.updated_by == "user-456"
+            return reservation
+
+        mock_reservation_repo.save.side_effect = save_handler
+
+        # Act
+        reservation_service.cancel_reservation("res-001", updated_by="user-456")
+
+        mock_reservation_repo.save.assert_called_once()
+
+    def test_cancel_reservation_leaves_updated_by_none_when_not_provided(
+        self,
+        reservation_service: ReservationService,
+        mock_reservation_repo: MagicMock,
+        valid_reservation_times: tuple[datetime, datetime],
+    ) -> None:
+        """Test that cancel_reservation leaves updated_by None when not provided."""
+        # Arrange
+        start_time, end_time = valid_reservation_times
+        existing_reservation = Reservation(
+            id="res-001",
+            room_id="room-001",
+            user_id="user-001",
+            title="Meeting",
+            start_time=start_time,
+            end_time=end_time,
+            status="confirmed",
+        )
+        mock_reservation_repo.get.return_value = existing_reservation
+
+        def save_handler(reservation: Reservation) -> Reservation:
+            # Verify updated_by was NOT set
+            assert reservation.updated_by is None
+            return reservation
+
+        mock_reservation_repo.save.side_effect = save_handler
+
+        # Act
+        reservation_service.cancel_reservation("res-001")
+
+        mock_reservation_repo.save.assert_called_once()
+
+
+class TestPagination:
+    """Test suite for pagination functionality in ReservationService."""
+
+    @pytest.fixture
+    def mock_reservation_repo(self) -> MagicMock:
+        """Create a mock ReservationRepository."""
+        return create_autospec(ReservationRepository, instance=True)
+
+    @pytest.fixture
+    def mock_room_repo(self) -> MagicMock:
+        """Create a mock RoomRepository."""
+        return create_autospec(RoomRepository, instance=True)
+
+    @pytest.fixture
+    def reservation_service(
+        self,
+        mock_reservation_repo: MagicMock,
+        mock_room_repo: MagicMock,
+    ) -> ReservationService:
+        """Create a ReservationService with mocked repositories."""
+        return ReservationService(mock_reservation_repo, mock_room_repo)
+
+    def test_get_all_reservations_paginated_returns_correct_page(
+        self,
+        reservation_service: ReservationService,
+        mock_reservation_repo: MagicMock,
+        valid_reservation_times: tuple[datetime, datetime],
+    ) -> None:
+        """Test that get_all_reservations_paginated returns correct page."""
+        # Arrange
+        start_time, end_time = valid_reservation_times
+        reservations = [
+            Reservation(
+                id=f"res-{i:03d}",
+                room_id="room-001",
+                user_id="user-001",
+                title=f"Meeting {i}",
+                start_time=start_time + timedelta(hours=i),
+                end_time=end_time + timedelta(hours=i),
+                status="confirmed",
+            )
+            for i in range(10)
+        ]
+        from infrastructure.pagination import PaginatedResult
+
+        mock_reservation_repo.get_all_paginated.return_value = PaginatedResult(
+            items=reservations[:5],
+            total=10,
+            page=1,
+            page_size=5,
+        )
+
+        # Act
+        result = reservation_service.get_all_reservations_paginated(page=1, page_size=5)
+
+        # Assert
+        assert len(result.items) == 5
+        assert result.total == 10
+        assert result.page == 1
+        assert result.page_size == 5
+        mock_reservation_repo.get_all_paginated.assert_called_once_with(1, 5, True)
+
+    def test_get_all_reservations_paginated_returns_correct_total(
+        self,
+        reservation_service: ReservationService,
+        mock_reservation_repo: MagicMock,
+    ) -> None:
+        """Test that get_all_reservations_paginated returns correct total."""
+        # Arrange
+        from infrastructure.pagination import PaginatedResult
+
+        mock_reservation_repo.get_all_paginated.return_value = PaginatedResult(
+            items=[],
+            total=50,
+            page=2,
+            page_size=10,
+        )
+
+        # Act
+        result = reservation_service.get_all_reservations_paginated(
+            page=2, page_size=10
+        )
+
+        # Assert
+        assert result.total == 50
+        assert result.total_pages == 5
+
+    def test_get_all_reservations_paginated_filters_by_active_only(
+        self,
+        reservation_service: ReservationService,
+        mock_reservation_repo: MagicMock,
+    ) -> None:
+        """Test that get_all_reservations_paginated filters by active_only."""
+        # Arrange
+        from infrastructure.pagination import PaginatedResult
+
+        mock_reservation_repo.get_all_paginated.return_value = PaginatedResult(
+            items=[],
+            total=0,
+            page=1,
+            page_size=10,
+        )
+
+        # Act - active_only=True (default)
+        reservation_service.get_all_reservations_paginated(
+            page=1, page_size=10, active_only=True
+        )
+
+        # Assert
+        mock_reservation_repo.get_all_paginated.assert_called_once_with(1, 10, True)
+
+        # Reset mock
+        mock_reservation_repo.reset_mock()
+
+        # Act - active_only=False
+        reservation_service.get_all_reservations_paginated(
+            page=1, page_size=10, active_only=False
+        )
+
+        # Assert
+        mock_reservation_repo.get_all_paginated.assert_called_once_with(1, 10, False)
+
+    def test_get_reservations_by_user_paginated_filters_by_user(
+        self,
+        reservation_service: ReservationService,
+        mock_reservation_repo: MagicMock,
+        valid_reservation_times: tuple[datetime, datetime],
+    ) -> None:
+        """Test that get_reservations_by_user_paginated filters by user."""
+        # Arrange
+        start_time, end_time = valid_reservation_times
+        user_reservations = [
+            Reservation(
+                id=f"res-{i}",
+                room_id="room-001",
+                user_id="user-001",
+                title=f"User Meeting {i}",
+                start_time=start_time + timedelta(hours=i),
+                end_time=end_time + timedelta(hours=i),
+                status="confirmed",
+            )
+            for i in range(3)
+        ]
+        from infrastructure.pagination import PaginatedResult
+
+        mock_reservation_repo.find_by_user_id_paginated.return_value = PaginatedResult(
+            items=user_reservations,
+            total=3,
+            page=1,
+            page_size=10,
+        )
+
+        # Act
+        result = reservation_service.get_reservations_by_user_paginated(
+            user_id="user-001",
+            page=1,
+            page_size=10,
+        )
+
+        # Assert
+        assert len(result.items) == 3
+        assert all(r.user_id == "user-001" for r in result.items)
+        mock_reservation_repo.find_by_user_id_paginated.assert_called_once_with(
+            "user-001", 1, 10, True
+        )
+
+    def test_get_reservations_by_user_paginated_returns_empty_for_user_with_no_reservations(
+        self,
+        reservation_service: ReservationService,
+        mock_reservation_repo: MagicMock,
+    ) -> None:
+        """Test that get_reservations_by_user_paginated returns empty for user with no reservations."""
+        # Arrange
+        from infrastructure.pagination import PaginatedResult
+
+        mock_reservation_repo.find_by_user_id_paginated.return_value = PaginatedResult(
+            items=[],
+            total=0,
+            page=1,
+            page_size=10,
+        )
+
+        # Act
+        result = reservation_service.get_reservations_by_user_paginated(
+            user_id="user-999",
+            page=1,
+            page_size=10,
+        )
+
+        # Assert
+        assert len(result.items) == 0
+        assert result.total == 0
+
+    def test_pagination_page_size_validation(
+        self,
+        reservation_service: ReservationService,
+        mock_reservation_repo: MagicMock,
+    ) -> None:
+        """Test that pagination validates page >= 1 and page_size >= 1.
+
+        Note: The validation happens in PaginatedResult model, not in the service.
+        The service passes values through to the repository.
+        """
+        # Arrange
+        from infrastructure.pagination import PaginatedResult
+
+        # Test PaginatedResult validation directly (this is where the validation lives)
+        # page < 1 should raise
+        with pytest.raises(ValueError) as exc_info:
+            PaginatedResult(items=[], total=0, page=0, page_size=10)
+        assert "Page must be at least 1" in str(exc_info.value)
+
+        # page_size < 1 should raise
+        with pytest.raises(ValueError) as exc_info:
+            PaginatedResult(items=[], total=0, page=1, page_size=0)
+        assert "Page size must be at least 1" in str(exc_info.value)

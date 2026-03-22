@@ -16,6 +16,7 @@ import pytest  # noqa: F401
 
 from models.exceptions import RoomUnavailableError
 from services.reservation_service import ReservationService
+from tests.conftest import get_valid_reservation_times, get_multiple_valid_slots
 
 
 class TestStressConcurrency:
@@ -39,8 +40,7 @@ class TestStressConcurrency:
         concurrency without data corruption.
         """
         num_attempts = 10
-        start_time = datetime(2025, 11, 1, 10, 0)
-        end_time = datetime(2025, 11, 1, 11, 0)
+        start_time, end_time = get_valid_reservation_times(days_in_future=1)
 
         results: list[object] = []
         errors: list[Exception] = []
@@ -117,8 +117,7 @@ class TestStressConcurrency:
         mechanism scales to higher concurrency levels.
         """
         num_attempts = 50
-        start_time = datetime(2025, 12, 1, 14, 0)
-        end_time = datetime(2025, 12, 1, 15, 0)
+        start_time, end_time = get_valid_reservation_times(days_in_future=1)
 
         results: list[object] = []
         errors: list[Exception] = []
@@ -223,12 +222,15 @@ class TestStressConcurrency:
         service = ReservationService(reservation_repo, room_repo)
 
         # Create initial reservations for different time slots
-        for i in range(3):
+        initial_slots = get_multiple_valid_slots(
+            num_slots=3, days_in_future=1, start_hour=9
+        )
+        for i, (start, end) in enumerate(initial_slots):
             service.create_reservation(
                 room_id="test-room-001",
                 user_id=f"initial-user-{i}",
-                start_time=datetime(2026, 1, 1, 9 + i, 0),
-                end_time=datetime(2026, 1, 1, 10 + i, 0),
+                start_time=start,
+                end_time=end,
                 title=f"Initial Reservation {i}",
             )
         session.close()
@@ -240,6 +242,11 @@ class TestStressConcurrency:
         read_lock = threading.Lock()
         start_barrier = threading.Barrier(num_writers + num_readers)
 
+        # Generate writer slots - 5 slots starting at 2 PM (14:00) on same future day
+        writer_slots = get_multiple_valid_slots(
+            num_slots=5, days_in_future=1, start_hour=14
+        )
+
         def writer_thread(writer_id: int) -> None:
             """Thread that creates new reservations."""
             session = session_factory.get_session()
@@ -250,12 +257,12 @@ class TestStressConcurrency:
             try:
                 start_barrier.wait()
                 # Each writer tries a different time slot
-                offset = 20 + writer_id  # Different from initial slots
+                slot_start, slot_end = writer_slots[writer_id]
                 reservation = service.create_reservation(
                     room_id="test-room-001",
                     user_id=f"writer-{writer_id}",
-                    start_time=datetime(2026, 1, 1, offset, 0),
-                    end_time=datetime(2026, 1, 1, offset + 1, 0),
+                    start_time=slot_start,
+                    end_time=slot_end,
                     title=f"Writer {writer_id}",
                 )
                 with write_lock:
@@ -362,12 +369,16 @@ class TestStressConcurrency:
         start_time_total = time.time()
 
         # Create sequential reservations for different time slots
-        for i in range(num_reservations):
+        # Generate 20 valid slots on a future weekday
+        sequential_slots = get_multiple_valid_slots(
+            num_slots=num_reservations, days_in_future=1, start_hour=9
+        )
+        for i, (start, end) in enumerate(sequential_slots):
             service.create_reservation(
                 room_id="test-room-001",
                 user_id=f"sequential-user-{i}",
-                start_time=datetime(2026, 2, 1, i, 0),
-                end_time=datetime(2026, 2, 1, i + 1, 0),
+                start_time=start,
+                end_time=end,
                 title=f"Sequential {i}",
             )
 
@@ -401,8 +412,7 @@ class TestStressConcurrency:
         # by checking that retries happen during high contention
 
         num_attempts = 15
-        start_time = datetime(2026, 3, 1, 10, 0)
-        end_time = datetime(2026, 3, 1, 11, 0)
+        start_time, end_time = get_valid_reservation_times(days_in_future=1)
 
         results: list[object] = []
         errors: list[Exception] = []

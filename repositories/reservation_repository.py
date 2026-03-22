@@ -8,7 +8,6 @@ It includes concurrency control through exclusive transactions.
 from __future__ import annotations
 
 import sqlite3
-import threading
 from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import datetime
@@ -20,10 +19,6 @@ from infrastructure.pagination import PaginatedResult
 from models import Reservation
 from models.exceptions import RoomReservationError
 from repositories.base import ReservationRepository
-
-# Module-level lock for thread-safe reservation operations
-# This ensures that only one thread can execute check-and-save at a time
-_reservation_lock = threading.Lock()
 
 
 class SQLiteReservationRepository(ReservationRepository):
@@ -235,6 +230,79 @@ class SQLiteReservationRepository(ReservationRepository):
         results = self._session.exec(statement)
         return list(results.scalars().all())
 
+    def get_all_paginated(
+        self,
+        page: int,
+        page_size: int,
+        active_only: bool = True,
+    ) -> PaginatedResult[Reservation]:
+        """Get all reservations with pagination.
+
+        Args:
+            page: Page number (1-indexed).
+            page_size: Number of items per page.
+            active_only: If True, only return confirmed reservations.
+
+        Returns:
+            Paginated result containing reservations for the requested page.
+        """
+        all_reservations = self.get_all()
+
+        if active_only:
+            all_reservations = [r for r in all_reservations if r.status == "confirmed"]
+
+        # Explicit ordering by start_time (ascending) for consistent pagination
+        all_reservations = sorted(all_reservations, key=lambda r: r.start_time)
+
+        total = len(all_reservations)
+        start_idx = (page - 1) * page_size
+        end_idx = start_idx + page_size
+        page_items = all_reservations[start_idx:end_idx]
+
+        return PaginatedResult[Reservation](
+            items=page_items,
+            total=total,
+            page=page,
+            page_size=page_size,
+        )
+
+    def find_by_user_id_paginated(
+        self,
+        user_id: str,
+        page: int,
+        page_size: int,
+        active_only: bool = True,
+    ) -> PaginatedResult[Reservation]:
+        """Get user reservations with pagination.
+
+        Args:
+            user_id: The user identifier to search for.
+            page: Page number (1-indexed).
+            page_size: Number of items per page.
+            active_only: If True, only return confirmed reservations.
+
+        Returns:
+            Paginated result containing reservations for the user.
+        """
+        all_user_reservations = self.find_by_user_id(user_id, active_only=active_only)
+
+        # Explicit ordering by start_time (ascending) for consistent pagination
+        all_user_reservations = sorted(
+            all_user_reservations, key=lambda r: r.start_time
+        )
+
+        total = len(all_user_reservations)
+        start_idx = (page - 1) * page_size
+        end_idx = start_idx + page_size
+        page_items = all_user_reservations[start_idx:end_idx]
+
+        return PaginatedResult[Reservation](
+            items=page_items,
+            total=total,
+            page=page,
+            page_size=page_size,
+        )
+
     def find_by_room_and_timerange(
         self,
         room_id: str,
@@ -297,60 +365,52 @@ class SQLiteReservationRepository(ReservationRepository):
 
     @contextmanager
     def exclusive_transaction(self) -> Generator[None, None, None]:
-        """Acquire exclusive lock for reservation operations.
+        """Context manager for exclusive database access using file-based locking.
 
-        This context manager ensures that only one thread can perform
-        check-and-save reservation operations at a time, preventing
-        race conditions during concurrent bookings.
+        Uses file-based locking to serialize access to the reservation system.
+        This ensures thread-safe exclusive access even when using connection pools
+        like StaticPool that share a single connection across threads.
 
-        Uses a module-level threading.Lock() to serialize access to the
-        critical section where availability is checked and reservations
-        are saved.
+        NOTE: Retry logic is at the SERVICE layer via @retry_on_locked decorator,
+        not here. This method only handles the exclusive transaction.
 
         Yields:
-            None: The transaction context.
+            None
 
         Raises:
-            RoomReservationError: If the database lock cannot be acquired
-                due to high contention (database is locked).
-
-        Example:
-            >>> # Use within service layer for atomic check-and-create
-            >>> with repository.exclusive_transaction():
-            ...     # Critical section - only one thread/process at a time
-            ...     conflicts = repository.find_by_room_and_timerange(
-            ...         room_id, start_time, end_time
-            ...     )
-            ...     if not conflicts:
-            ...         repository.save(new_reservation)
+            RoomReservationError: If the database is locked (concurrent access)
         """
-        # Acquire the module-level lock to serialize check-and-save operations
-        acquired = _reservation_lock.acquire(timeout=10.0)
-        if not acquired:
-            raise RoomReservationError(
-                "The system is busy. Please try again in a few moments."
-            )
+        import fcntl
+        from pathlib import Path
 
+        lock_file_path = Path("/tmp/reservation_service_lock.lock")
+        lock_file_path.parent.mkdir(parents=True, exist_ok=True)
+
+        lock_file_handle = None
         try:
-            # Begin a fresh transaction for this critical section
-            # Rollback any existing transaction state first
+            lock_file_handle = open(lock_file_path, "w")
+            fcntl.flock(
+                lock_file_handle.fileno(), fcntl.LOCK_EX
+            )  # Blocks until acquired
+
+            yield
+
+            # Commit on success
+            self._session.commit()
+
+        except Exception as e:
+            # Rollback on any error
             self._session.rollback()
 
-            try:
-                yield
-                # Commit the changes
-                self._session.commit()
-            except Exception:
-                # Rollback on any error
-                self._session.rollback()
-                raise
-        except sqlite3.OperationalError as e:
-            self._session.rollback()
-            if "database is locked" in str(e).lower():
+            # Convert database locked error to RoomReservationError
+            if isinstance(e, sqlite3.OperationalError) and "locked" in str(e).lower():
                 raise RoomReservationError(
                     "The system is busy. Please try again in a few moments."
                 ) from e
+
             raise
+
         finally:
-            # Always release the lock
-            _reservation_lock.release()
+            if lock_file_handle:
+                fcntl.flock(lock_file_handle.fileno(), fcntl.LOCK_UN)
+                lock_file_handle.close()

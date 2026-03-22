@@ -19,7 +19,7 @@ import streamlit as st
 
 from database import get_session
 from models import RoomStatus
-from repositories import SQLiteRoomRepository
+from repositories import SQLiteReservationRepository, SQLiteRoomRepository
 from services import RoomService
 
 if TYPE_CHECKING:
@@ -34,7 +34,8 @@ def _get_room_service() -> RoomService:
     """
     with get_session() as session:
         room_repo = SQLiteRoomRepository(session)
-        return RoomService(room_repo)
+        reservation_repo = SQLiteReservationRepository(session)
+        return RoomService(room_repo, reservation_repo)
 
 
 def _get_status_color(status: RoomStatus) -> str:
@@ -130,7 +131,8 @@ def _handle_delete_room(room_id: str) -> None:
     """
     with get_session() as session:
         room_repo = SQLiteRoomRepository(session)
-        room_service = RoomService(room_repo)
+        reservation_repo = SQLiteReservationRepository(session)
+        room_service = RoomService(room_repo, reservation_repo)
 
         try:
             room_service.delete_room(room_id)
@@ -237,7 +239,8 @@ def _render_room_form(
 
             with get_session() as session:
                 room_repo = SQLiteRoomRepository(session)
-                room_service = RoomService(room_repo)
+                reservation_repo = SQLiteReservationRepository(session)
+                room_service = RoomService(room_repo, reservation_repo)
 
                 try:
                     if is_edit and room:
@@ -295,7 +298,8 @@ def _render_room_list() -> None:
     # Get rooms
     with get_session() as session:
         room_repo = SQLiteRoomRepository(session)
-        room_service = RoomService(room_repo)
+        reservation_repo = SQLiteReservationRepository(session)
+        room_service = RoomService(room_repo, reservation_repo)
 
         if search_term:
             rooms = room_service.get_rooms_by_location(search_term)

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlmodel import Session
 
 from infrastructure.pagination import PaginatedResult
@@ -189,20 +189,56 @@ class SQLiteRoomRepository(RoomRepository):
         return True
 
     def get_by_name(self, name: str) -> Room | None:
-        """Find a room by its exact name.
+        """Find a room by its name using case-insensitive comparison.
 
         Args:
-            name: The exact name of the room to find.
+            name: The name of the room to find (case-insensitive).
 
         Returns:
             The Room if found, None otherwise.
 
         Example:
             >>> room = repo.get_by_name("Conference Room A")
+            >>> room = repo.get_by_name("CONFERENCE ROOM A")  # Also matches
         """
-        statement = select(Room).where(Room.name == name)
+        statement = select(Room).where(func.lower(Room.name) == func.lower(name))
         result = self._session.exec(statement).scalars().first()
         return result
+
+    def exists_by_name(
+        self,
+        name: str,
+        exclude_id: str | None = None,
+    ) -> bool:
+        """Check if a room with the given name exists.
+
+        Uses case-insensitive comparison to find matching rooms.
+
+        Args:
+            name: The name to search for (case-insensitive).
+            exclude_id: If provided, exclude this room ID from the check.
+                Useful for "update" scenarios where you want to check if
+                another room already has the name you're setting.
+
+        Returns:
+            True if a room with the matching name exists (and is not
+                excluded by exclude_id), False otherwise.
+
+        Example:
+            >>> # Check if any room named "Conference Room A" exists
+            >>> repo.exists_by_name("Conference Room A")
+            True
+            >>> # Check excluding a specific room (for updates)
+            >>> repo.exists_by_name("Conference Room A", exclude_id="room-001")
+            False
+        """
+        statement = select(Room).where(func.lower(Room.name) == func.lower(name))
+
+        if exclude_id is not None:
+            statement = statement.where(Room.id != exclude_id)
+
+        result = self._session.exec(statement).scalars().first()
+        return result is not None
 
     def filter_by_location(self, location: str) -> list[Room]:
         """Filter rooms by location substring.

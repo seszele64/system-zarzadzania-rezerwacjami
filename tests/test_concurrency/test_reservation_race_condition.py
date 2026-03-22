@@ -17,6 +17,7 @@ from datetime import datetime
 import pytest  # noqa: F401
 
 from models.exceptions import RoomUnavailableError
+from tests.test_concurrency.helpers import TimeoutBarrier
 from services.reservation_service import ReservationService
 from tests.conftest import get_valid_reservation_times, get_multiple_valid_slots
 
@@ -48,7 +49,7 @@ class TestReservationRaceCondition:
         results: list[object] = []
         errors: list[Exception] = []
         lock = threading.Lock()
-        barrier = threading.Barrier(num_threads)
+        barrier = TimeoutBarrier(num_threads, timeout=10.0)
 
         def attempt_reservation(thread_id: int) -> None:
             """Attempt to make a reservation."""
@@ -151,7 +152,7 @@ class TestReservationRaceCondition:
         num_attempts = 5
         errors: list[Exception] = []
         lock = threading.Lock()
-        barrier = threading.Barrier(num_attempts)
+        barrier = TimeoutBarrier(num_attempts, timeout=10.0)
 
         def attempt_conflict_reservation(thread_id: int) -> None:
             """Attempt to reserve an already-booked time slot."""
@@ -220,7 +221,7 @@ class TestReservationRaceCondition:
         # Track all reservations created
         all_reservations: list[object] = []
         lock = threading.Lock()
-        barrier = threading.Barrier(5)
+        barrier = TimeoutBarrier(5, timeout=10.0)
 
         def create_reservation_with_tracking(thread_id: int) -> None:
             """Attempt to create a reservation and track success."""
@@ -293,7 +294,7 @@ class TestReservationRaceCondition:
         results: list[object] = []
         errors: list[Exception] = []
         lock = threading.Lock()
-        start_barrier = threading.Barrier(num_attempts)
+        start_barrier = TimeoutBarrier(num_attempts, timeout=10.0)
 
         def rapid_attempt(thread_id: int) -> None:
             """Attempt rapid reservation."""
@@ -370,7 +371,7 @@ class TestReservationRaceCondition:
         results: list[object] = []
         errors: list[Exception] = []
         lock = threading.Lock()
-        barrier = threading.Barrier(num_attempts)
+        barrier = TimeoutBarrier(num_attempts, timeout=10.0)
 
         def attempt_different_slot(thread_id: int) -> None:
             """Attempt reservation with different time slot per thread."""

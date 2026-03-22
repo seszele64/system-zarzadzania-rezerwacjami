@@ -176,7 +176,7 @@ class DemoRunner:
         room_repo = SQLiteRoomRepository(self.session)
         reservation_repo = SQLiteReservationRepository(self.session)
 
-        self.room_service = RoomService(room_repo)
+        self.room_service = RoomService(room_repo, reservation_repo)
         self.reservation_service = ReservationService(reservation_repo, room_repo)
 
         # Track created entities for reference

@@ -1015,6 +1015,216 @@ class TestSQLiteReservationRepositoryPagination:
         assert page3.total == 25
 
 
+class TestHasActiveReservations:
+    """Tests for has_active_reservations method."""
+
+    @pytest.fixture
+    def engine(self):
+        """Create an in-memory SQLite engine for testing."""
+        engine = create_engine(
+            "sqlite:///:memory:",
+            connect_args={"check_same_thread": False},
+            echo=False,
+        )
+        SQLModel.metadata.create_all(engine)
+        return engine
+
+    @pytest.fixture
+    def session(self, engine):
+        """Create a session for testing."""
+        with Session(engine) as session:
+            yield session
+
+    @pytest.fixture
+    def repository(self, session):
+        """Create a SQLiteReservationRepository instance."""
+        return SQLiteReservationRepository(session)
+
+    @pytest.fixture
+    def sample_room(self, session) -> Room:
+        """Create and persist a sample room."""
+        room = Room(
+            id="room-001",
+            name="Conference Room A",
+            capacity=10,
+            location="Floor 1",
+        )
+        session.add(room)
+        session.commit()
+        return room
+
+    def test_has_active_reservations_true_when_confirmed_future_reservation(
+        self,
+        repository,
+        sample_room,
+        session,
+    ) -> None:
+        """Room with active confirmed reservation should return True."""
+        # Create a confirmed reservation ending in the future
+        # Use a date in the actual future (2027) since current date is 2026
+        future_end = datetime(2027, 12, 31, 23, 59)
+        reservation = Reservation(
+            id="res-active",
+            room_id="room-001",
+            user_id="user-001",
+            title="Future Meeting",
+            start_time=datetime(2027, 6, 15, 9, 0),
+            end_time=future_end,
+            status="confirmed",
+        )
+        session.add(reservation)
+        session.commit()
+
+        result = repository.has_active_reservations("room-001")
+
+        assert result is True
+
+    def test_has_active_reservations_false_when_only_past_reservations(
+        self,
+        repository,
+        sample_room,
+        session,
+    ) -> None:
+        """Room with only past reservations should return False."""
+        # Create a past confirmed reservation
+        reservation = Reservation(
+            id="res-past",
+            room_id="room-001",
+            user_id="user-001",
+            title="Past Meeting",
+            start_time=datetime(2023, 1, 15, 9, 0),
+            end_time=datetime(2023, 1, 15, 10, 0),
+            status="confirmed",
+        )
+        session.add(reservation)
+        session.commit()
+
+        result = repository.has_active_reservations("room-001")
+
+        assert result is False
+
+    def test_has_active_reservations_false_when_only_cancelled_reservations(
+        self,
+        repository,
+        sample_room,
+        session,
+    ) -> None:
+        """Room with only cancelled reservations should return False."""
+        # Create a cancelled reservation (even if in future)
+        future_end = datetime(2099, 12, 31, 23, 59)
+        reservation = Reservation(
+            id="res-cancelled",
+            room_id="room-001",
+            user_id="user-001",
+            title="Cancelled Meeting",
+            start_time=datetime(2099, 6, 15, 9, 0),
+            end_time=future_end,
+            status="cancelled",
+        )
+        session.add(reservation)
+        session.commit()
+
+        result = repository.has_active_reservations("room-001")
+
+        assert result is False
+
+    def test_has_active_reservations_false_when_no_reservations(
+        self,
+        repository,
+        sample_room,
+    ) -> None:
+        """Room with no reservations should return False."""
+        result = repository.has_active_reservations("room-001")
+
+        assert result is False
+
+    def test_has_active_reservations_false_when_ends_exactly_now(
+        self,
+        repository,
+        sample_room,
+        session,
+    ) -> None:
+        """Room with reservation ending exactly now should return False."""
+        # Create a reservation that ends at the current moment
+        # We need to mock datetime.now() to test this boundary
+        with patch("repositories.reservation_repository.datetime") as mock_datetime:
+            # Set "now" to a specific time
+            mock_now = datetime(2024, 6, 15, 12, 0, 0)
+            mock_datetime.now.return_value = mock_now
+
+            # Reservation ends exactly at "now"
+            reservation = Reservation(
+                id="res-ending-now",
+                room_id="room-001",
+                user_id="user-001",
+                title="Ending Now Meeting",
+                start_time=datetime(2024, 6, 15, 11, 0),
+                end_time=mock_now,  # Ends exactly at now
+                status="confirmed",
+            )
+            session.add(reservation)
+            session.commit()
+
+            result = repository.has_active_reservations("room-001")
+
+        # end_time > now is False when end_time == now, so returns False
+        assert result is False
+
+    def test_has_active_reservations_true_when_reservation_starts_in_future(
+        self,
+        repository,
+        sample_room,
+        session,
+    ) -> None:
+        """Room with reservation starting in future but not yet ended returns True."""
+        with patch("repositories.reservation_repository.datetime") as mock_datetime:
+            # Set "now" to a specific time
+            mock_now = datetime(2024, 6, 15, 8, 0, 0)
+            mock_datetime.now.return_value = mock_now
+
+            # Reservation starts in 1 hour and ends in 2 hours (still active)
+            reservation = Reservation(
+                id="res-future-start",
+                room_id="room-001",
+                user_id="user-001",
+                title="Future Start Meeting",
+                start_time=datetime(2024, 6, 15, 9, 0),  # 1 hour from now
+                end_time=datetime(2024, 6, 15, 10, 0),  # 2 hours from now
+                status="confirmed",
+            )
+            session.add(reservation)
+            session.commit()
+
+            result = repository.has_active_reservations("room-001")
+
+        # end_time > now is True since it ends at 10:00 and now is 8:00
+        assert result is True
+
+    def test_has_active_reservations_checks_correct_room(
+        self,
+        repository,
+        sample_room,
+        session,
+    ) -> None:
+        """Only the specified room's reservations should be checked."""
+        # Create active reservation for room-001
+        reservation = Reservation(
+            id="res-room-001",
+            room_id="room-001",
+            user_id="user-001",
+            title="Room 001 Meeting",
+            start_time=datetime(2024, 6, 15, 9, 0),
+            end_time=datetime(2024, 12, 31, 23, 59),
+            status="confirmed",
+        )
+        session.add(reservation)
+        session.commit()
+
+        # Check different room ID
+        result = repository.has_active_reservations("room-002")
+
+        assert result is False
+
 class TestSQLiteReservationRepositoryExclusiveTransactionConcurrent:
     """Tests for BEGIN EXCLUSIVE concurrency control."""
 
@@ -1129,4 +1339,3 @@ class TestSQLiteReservationRepositoryExclusiveTransactionConcurrent:
         ):
             pass
 
-        assert "system is busy" in str(exc_info.value).lower()

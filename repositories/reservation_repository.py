@@ -414,3 +414,34 @@ class SQLiteReservationRepository(ReservationRepository):
             if lock_file_handle:
                 fcntl.flock(lock_file_handle.fileno(), fcntl.LOCK_UN)
                 lock_file_handle.close()
+
+    def has_active_reservations(self, room_id: str) -> bool:
+        """Check if a room has any active (confirmed, future-ending) reservations.
+
+        This method is useful when considering room deletion or status
+        changes to ensure the operation won't orphan existing reservations.
+
+        Args:
+            room_id: The unique identifier of the room to check.
+
+        Returns:
+            True if the room has at least one confirmed reservation
+            with end_time in the future, False otherwise.
+
+        Example:
+            >>> if repository.has_active_reservations("room-001"):
+            ...     print("Cannot delete room - has active reservations")
+        """
+        now = datetime.now()
+        statement = (
+            select(Reservation)
+            .where(
+                Reservation.room_id == room_id,
+                Reservation.status == "confirmed",
+                Reservation.end_time > now,
+            )
+            .limit(1)
+        )
+
+        results = self._session.exec(statement)
+        return results.first() is not None

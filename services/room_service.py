@@ -11,8 +11,12 @@ from datetime import datetime
 from uuid import uuid4
 
 from models import Room, RoomStatus
-from models.exceptions import RoomNotFoundError
-from repositories import RoomRepository
+from models.exceptions import (
+    DuplicateRoomNameError,
+    RoomHasActiveReservationsError,
+    RoomNotFoundError,
+)
+from repositories import ReservationRepository, RoomRepository
 
 
 class RoomService:
@@ -23,11 +27,13 @@ class RoomService:
 
     Attributes:
         _room_repo: The repository for room data access.
+        _reservation_repo: The repository for reservation data access.
 
     Example:
-        >>> from repositories import SQLiteRoomRepository
+        >>> from repositories import SQLiteRoomRepository, SQLiteReservationRepository
         >>> room_repo = SQLiteRoomRepository(session)
-        >>> service = RoomService(room_repo)
+        >>> reservation_repo = SQLiteReservationRepository(session)
+        >>> service = RoomService(room_repo, reservation_repo)
         >>> room = service.create_room(
         ...     name="Conference Room",
         ...     capacity=10,
@@ -35,13 +41,19 @@ class RoomService:
         ... )
     """
 
-    def __init__(self, room_repo: RoomRepository) -> None:
-        """Initialize the room service with a repository.
+    def __init__(
+        self,
+        room_repo: RoomRepository,
+        reservation_repo: ReservationRepository,
+    ) -> None:
+        """Initialize the room service with repositories.
 
         Args:
             room_repo: The repository for room data access.
+            reservation_repo: The repository for reservation data access.
         """
         self._room_repo = room_repo
+        self._reservation_repo = reservation_repo
 
     def create_room(
         self,
@@ -49,6 +61,7 @@ class RoomService:
         capacity: int,
         location: str,
         amenities: list[str] | None = None,
+        created_by: str | None = None,
     ) -> Room:
         """Create a new room.
 
@@ -57,6 +70,7 @@ class RoomService:
             capacity: The maximum capacity of the room (>0).
             location: The physical location of the room.
             amenities: Optional list of room amenities.
+            created_by: Optional user ID of the person creating the room.
 
         Returns:
             The newly created room.
@@ -70,6 +84,7 @@ class RoomService:
             ...     capacity=8,
             ...     location="Floor 2, Building B",
             ...     amenities=["projector", "whiteboard"],
+            ...     created_by="user-123",
             ... )
         """
         room = Room(
@@ -83,6 +98,15 @@ class RoomService:
             created_at=datetime.now(),
             updated_at=datetime.now(),
         )
+
+        if created_by is not None:
+            room.set_created_by(created_by)
+
+        # Check for duplicate room name before saving
+        if self._room_repo.exists_by_name(name):
+            raise DuplicateRoomNameError(
+                f"A room with the name '{name}' already exists"
+            )
 
         return self._room_repo.save(room)
 
@@ -120,7 +144,12 @@ class RoomService:
         """
         return self._room_repo.get_all(include_inactive=include_inactive)
 
-    def update_room(self, room_id: str, **kwargs) -> Room:
+    def update_room(
+        self,
+        room_id: str,
+        updated_by: str | None = None,
+        **kwargs,
+    ) -> Room:
         """Update a room (handles optimistic locking).
 
         This method updates room fields and handles optimistic locking
@@ -129,6 +158,7 @@ class RoomService:
 
         Args:
             room_id: The unique identifier of the room to update.
+            updated_by: Optional user ID of the person updating the room.
             **kwargs: The fields to update (name, capacity, location,
                 amenities, status).
 
@@ -142,6 +172,7 @@ class RoomService:
             >>> # Update room name and capacity
             >>> updated = service.update_room(
             ...     "room-001",
+            ...     updated_by="user-456",
             ...     name="New Name",
             ...     capacity=12,
             ... )
@@ -156,13 +187,27 @@ class RoomService:
             if key in allowed_fields:
                 setattr(room, key, value)
 
+        # Check for duplicate room name if name is being updated
+        if "name" in kwargs:
+            new_name = kwargs["name"]
+            if self._room_repo.exists_by_name(new_name, exclude_id=room_id):
+                raise DuplicateRoomNameError(
+                    f"A room with the name '{new_name}' already exists"
+                )
+
         room.updated_at = datetime.now()
+
+        if updated_by is not None:
+            room.set_updated_by(updated_by)
+
         return self._room_repo.save(room)
 
     def delete_room(self, room_id: str) -> bool:
         """Soft delete a room (sets status to INACTIVE).
 
         This method performs a soft delete to preserve reservation history.
+        The deletion is prevented if the room has any active (confirmed, future-ending)
+        reservations.
 
         Args:
             room_id: The unique identifier of the room to delete.
@@ -170,11 +215,18 @@ class RoomService:
         Returns:
             True if the room was found and marked inactive, False if not found.
 
+        Raises:
+            RoomHasActiveReservationsError: If the room has active reservations.
+
         Example:
             >>> deleted = service.delete_room("room-001")
             >>> if deleted:
             ...     print("Room marked as inactive")
         """
+        if self._reservation_repo.has_active_reservations(room_id):
+            raise RoomHasActiveReservationsError(
+                f"Cannot delete room '{room_id}' because it has active reservations"
+            )
         return self._room_repo.delete(room_id)
 
     def get_rooms_by_location(self, location: str) -> list[Room]:

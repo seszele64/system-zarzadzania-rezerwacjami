@@ -7,7 +7,10 @@ A Python-based room reservation management system that enables users to manage m
 - **Room Management**: Add, update, and delete meeting rooms with capacity tracking
 - **Reservation System**: Create, view, and cancel room reservations
 - **Availability Checking**: Find available rooms for specific time slots
-- **Concurrency Control**: Prevent double bookings with exclusive transaction locking
+- **Business Rules Validation**: Enforce booking constraints (90-day advance limit, 1-hour minimum notice, 8-hour maximum duration, 15-minute minimum duration, weekday business hours 8:00-18:00)
+- **Pagination Support**: Paginated queries for reservations (by room, by user, or all)
+- **Audit Trail**: Track who created and updated reservations
+- **Concurrency Control**: Prevent double bookings with file-based exclusive transaction locking and automatic retry with exponential backoff
 - **Optimistic Locking**: Handle concurrent updates to room data
 
 ## Prerequisites
@@ -227,9 +230,40 @@ The system follows a layered architecture with a comprehensive test suite (128 t
 ### Concurrency Handling
 
 The system handles concurrent bookings through:
-- **Exclusive Transactions**: Pessimistic locking using SQLite's `BEGIN EXCLUSIVE`
-- **Retry Logic**: Automatic retry with exponential backoff for database lock errors
+- **File-Based Exclusive Locking**: Uses `fcntl.flock()` for cross-thread/process serialization via a lock file at `/tmp/reservation_service_lock.lock`
+- **Exclusive Transactions**: Context manager that acquires exclusive lock before check-and-create operations
+- **Retry Logic**: `@retry_on_locked` decorator with exponential backoff (3 retries, 0.1s base delay) for handling database lock contention
 - **Optimistic Locking**: Version field for concurrent room updates
+
+### Business Rules Validation
+
+Reservations are validated against configurable business rules:
+
+| Rule | Default Value | Description |
+|------|---------------|-------------|
+| Advance Booking Limit | 90 days | Cannot book more than 90 days in advance |
+| Minimum Notice | 1 hour | Must book at least 1 hour in advance |
+| Maximum Duration | 8 hours | Cannot exceed 8 hours per reservation |
+| Minimum Duration | 15 minutes | Must be at least 15 minutes long |
+| Business Hours | 8:00-18:00 weekdays | Reservations only allowed during business hours |
+
+The `BusinessRulesValidator` class in `validation/business_rules_validator.py` performs all validations and returns combined error messages for fail-fast validation.
+
+### Pagination
+
+Reservation queries support pagination for efficient large dataset handling:
+
+- `get_all_reservations_paginated(page, page_size, active_only)` - Get all reservations with pagination
+- `get_reservations_by_user_paginated(user_id, page, page_size, active_only)` - Get user's reservations with pagination
+
+Returns `PaginatedResult[T]` with `items`, `total`, `page`, and `page_size` fields.
+
+### Audit Trail
+
+The system tracks reservation creation and modification:
+
+- `created_by` parameter in `create_reservation()` - Sets the user who created the reservation
+- `updated_by` parameter in `cancel_reservation()` - Sets the user who cancelled the reservation
 
 ## Development
 

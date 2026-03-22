@@ -11,7 +11,7 @@ import sqlite3
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 import pytest  # noqa: F401
@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from models import Reservation
 from models.exceptions import RoomReservationError
 from repositories import SQLiteReservationRepository
+from tests.conftest import get_valid_reservation_times, get_multiple_valid_slots
 
 
 class TestExclusiveTransaction:
@@ -78,13 +79,14 @@ class TestExclusiveTransaction:
                 time.sleep(0.2)
 
                 # Create a reservation while holding lock
+                start_time, end_time = get_valid_reservation_times(days_in_future=1)
                 reservation = Reservation(
                     id="res-holder",
                     room_id="test-room-tx",
                     user_id="user-holder",
                     title="Holder Reservation",
-                    start_time=datetime(2025, 7, 1, 10, 0),
-                    end_time=datetime(2025, 7, 1, 11, 0),
+                    start_time=start_time,
+                    end_time=end_time,
                 )
                 repo.save(reservation)
 
@@ -146,15 +148,19 @@ class TestExclusiveTransaction:
 
         repo = SQLiteReservationRepository(session)
 
-        # First transaction
+        # First transaction - get two slots on the same future weekday
+        slots = get_multiple_valid_slots(num_slots=2, days_in_future=1)
+        start_time_1, end_time_1 = slots[0]
+        start_time_2, end_time_2 = slots[1]
+
         with repo.exclusive_transaction():
             reservation = Reservation(
                 id="res-success-1",
                 room_id="test-room-001",
                 user_id="user-1",
                 title="First",
-                start_time=datetime(2025, 8, 1, 9, 0),
-                end_time=datetime(2025, 8, 1, 10, 0),
+                start_time=start_time_1,
+                end_time=end_time_1,
             )
             repo.save(reservation)
 
@@ -166,8 +172,8 @@ class TestExclusiveTransaction:
                 room_id="test-room-001",
                 user_id="user-2",
                 title="Second",
-                start_time=datetime(2025, 8, 1, 11, 0),
-                end_time=datetime(2025, 8, 1, 12, 0),
+                start_time=start_time_2,
+                end_time=end_time_2,
             )
             repo.save(reservation)
 
@@ -318,6 +324,9 @@ class TestExclusiveTransaction:
         lock = threading.Lock()
         start_barrier = threading.Barrier(num_threads)
 
+        # Generate slots once before threads start
+        slots = get_multiple_valid_slots(num_slots=num_threads, days_in_future=1)
+
         def serialized_transaction(thread_id: int) -> None:
             """Execute a transaction and track timing."""
             session = session_factory.get_session()
@@ -327,14 +336,15 @@ class TestExclusiveTransaction:
             enter_time = time.time()
 
             with repo.exclusive_transaction():
-                # Do some work
+                # Do some work - use pre-generated slots
+                slot_start, slot_end = slots[thread_id]
                 reservation = Reservation(
                     id=f"res-serial-{thread_id}",
                     room_id="test-room-001",
                     user_id=f"user-{thread_id}",
                     title=f"Serialized {thread_id}",
-                    start_time=datetime(2025, 9, 1, 9 + thread_id, 0),
-                    end_time=datetime(2025, 9, 1, 10 + thread_id, 0),
+                    start_time=slot_start,
+                    end_time=slot_end,
                 )
                 repo.save(reservation)
 
@@ -388,14 +398,15 @@ class TestExclusiveTransaction:
         repo2 = SQLiteReservationRepository(session2)
 
         # Transaction 1: Start and add reservation but don't commit
+        start_time, end_time = get_valid_reservation_times(days_in_future=1)
         with repo1.exclusive_transaction():
             res1 = Reservation(
                 id="res-isolation-1",
                 room_id="test-room-001",
                 user_id="user-1",
                 title="Isolation Test",
-                start_time=datetime(2025, 10, 1, 15, 0),
-                end_time=datetime(2025, 10, 1, 16, 0),
+                start_time=start_time,
+                end_time=end_time,
             )
             repo1.save(res1)
 

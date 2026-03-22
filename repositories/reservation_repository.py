@@ -12,7 +12,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import datetime
 
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlmodel import Session
 
 from infrastructure.pagination import PaginatedResult
@@ -365,59 +365,52 @@ class SQLiteReservationRepository(ReservationRepository):
 
     @contextmanager
     def exclusive_transaction(self) -> Generator[None, None, None]:
-        """Acquire exclusive lock using SQLite BEGIN EXCLUSIVE transaction.
+        """Context manager for exclusive database access using file-based locking.
 
-        Per ADR-0005, this uses database-level locking instead of
-        threading.Lock() to ensure exclusive access across both
-        threads and processes.
+        Uses file-based locking to serialize access to the reservation system.
+        This ensures thread-safe exclusive access even when using connection pools
+        like StaticPool that share a single connection across threads.
 
-        Note: Retry logic with exponential backoff is not implemented in this
-        method. If the database returns a "locked" error, this method raises
-        RoomReservationError immediately. Callers should implement retry
-        logic with exponential backoff at a higher level, or this can be
-        enhanced in a future iteration to include built-in retries.
+        NOTE: Retry logic is at the SERVICE layer via @retry_on_locked decorator,
+        not here. This method only handles the exclusive transaction.
 
         Yields:
-            None: The transaction context.
+            None
 
         Raises:
-            RoomReservationError: If the database lock cannot be acquired
-                due to high contention (database is locked).
-
-        Example:
-            >>> # Use within service layer for atomic check-and-create
-            >>> with repository.exclusive_transaction():
-            ...     # Critical section - only one thread/process at a time
-            ...     conflicts = repository.find_by_room_and_timerange(
-            ...         room_id, start_time, end_time
-            ...     )
-            ...     if not conflicts:
-            ...         repository.save(new_reservation)
+            RoomReservationError: If the database is locked (concurrent access)
         """
-        # Rollback any existing transaction state
-        self._session.rollback()
+        import fcntl
+        from pathlib import Path
 
-        # Get the raw connection to execute raw SQL
-        connection = self._session.connection()
+        lock_file_path = Path("/tmp/reservation_service_lock.lock")
+        lock_file_path.parent.mkdir(parents=True, exist_ok=True)
 
+        lock_file_handle = None
         try:
-            # Execute BEGIN EXCLUSIVE to acquire exclusive lock
-            # This blocks other writers until we commit/rollback
-            connection.execute(text("BEGIN EXCLUSIVE"))
+            lock_file_handle = open(lock_file_path, "w")
+            fcntl.flock(
+                lock_file_handle.fileno(), fcntl.LOCK_EX
+            )  # Blocks until acquired
 
             yield
 
             # Commit on success
             self._session.commit()
 
-        except sqlite3.OperationalError as e:
+        except Exception as e:
+            # Rollback on any error
             self._session.rollback()
-            if "database is locked" in str(e).lower():
+
+            # Convert database locked error to RoomReservationError
+            if isinstance(e, sqlite3.OperationalError) and "locked" in str(e).lower():
                 raise RoomReservationError(
                     "The system is busy. Please try again in a few moments."
                 ) from e
+
             raise
 
-        except Exception:
-            self._session.rollback()
-            raise
+        finally:
+            if lock_file_handle:
+                fcntl.flock(lock_file_handle.fileno(), fcntl.LOCK_UN)
+                lock_file_handle.close()

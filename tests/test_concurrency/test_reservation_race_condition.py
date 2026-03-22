@@ -18,6 +18,7 @@ import pytest  # noqa: F401
 
 from models.exceptions import RoomUnavailableError
 from services.reservation_service import ReservationService
+from tests.conftest import get_valid_reservation_times, get_multiple_valid_slots
 
 
 class TestReservationRaceCondition:
@@ -43,8 +44,7 @@ class TestReservationRaceCondition:
         and N-1 should fail with RoomUnavailableError.
         """
         num_threads = 5
-        start_time = datetime(2025, 2, 1, 10, 0)
-        end_time = datetime(2025, 2, 1, 11, 0)
+        start_time, end_time = get_valid_reservation_times(days_in_future=1)
         results: list[object] = []
         errors: list[Exception] = []
         lock = threading.Lock()
@@ -135,8 +135,7 @@ class TestReservationRaceCondition:
         room_repo = SQLiteRoomRepository(session)
         service = ReservationService(reservation_repo, room_repo)
 
-        start_time = datetime(2025, 3, 1, 14, 0)
-        end_time = datetime(2025, 3, 1, 15, 0)
+        start_time, end_time = get_valid_reservation_times(days_in_future=1)
 
         # Create initial reservation
         service.create_reservation(
@@ -216,8 +215,7 @@ class TestReservationRaceCondition:
         partial state in the database - only successful reservations
         should persist.
         """
-        start_time = datetime(2025, 4, 1, 9, 0)
-        end_time = datetime(2025, 4, 1, 10, 0)
+        start_time, end_time = get_valid_reservation_times(days_in_future=1)
 
         # Track all reservations created
         all_reservations: list[object] = []
@@ -290,8 +288,7 @@ class TestReservationRaceCondition:
         measuring that the exclusive lock properly serializes access.
         """
         num_attempts = 10
-        start_time = datetime(2025, 5, 1, 13, 0)
-        end_time = datetime(2025, 5, 1, 14, 0)
+        start_time, end_time = get_valid_reservation_times(days_in_future=1)
 
         results: list[object] = []
         errors: list[Exception] = []
@@ -365,14 +362,10 @@ class TestReservationRaceCondition:
         """
         num_attempts = 5
 
-        # Each thread gets a different time slot
-        time_slots = [
-            (datetime(2025, 6, 1, 9, 0), datetime(2025, 6, 1, 10, 0)),
-            (datetime(2025, 6, 1, 10, 0), datetime(2025, 6, 1, 11, 0)),
-            (datetime(2025, 6, 1, 11, 0), datetime(2025, 6, 1, 12, 0)),
-            (datetime(2025, 6, 1, 14, 0), datetime(2025, 6, 1, 15, 0)),
-            (datetime(2025, 6, 1, 15, 0), datetime(2025, 6, 1, 16, 0)),
-        ]
+        # Each thread gets a different time slot - generate 5 valid slots on same day
+        time_slots = get_multiple_valid_slots(
+            num_slots=5, days_in_future=1, start_hour=9
+        )
 
         results: list[object] = []
         errors: list[Exception] = []

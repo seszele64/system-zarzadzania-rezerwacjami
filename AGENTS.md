@@ -312,43 +312,156 @@ class RoomRepository(ABC):
 Business logic in services:
 
 ```python
+from functools import wraps
+import random
+import time
+import sqlite3
+
+
+def retry_on_locked(max_retries: int = 3, base_delay: float = 0.1):
+    """Decorator to retry operations on database lock errors with exponential backoff.
+
+    This decorator catches SQLite "database is locked" errors and retries the
+    operation with exponentially increasing delays plus random jitter.
+
+    Args:
+        max_retries: Maximum number of retry attempts. Defaults to 3.
+        base_delay: Base delay in seconds for exponential backoff. Defaults to 0.1.
+
+    Returns:
+        A decorator that wraps the function with retry logic.
+    """
+    def decorator(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            last_exception = None
+            for attempt in range(max_retries):
+                try:
+                    return func(*args, **kwargs)
+                except sqlite3.OperationalError as e:
+                    if "database is locked" in str(e).lower():
+                        last_exception = e
+                        delay = base_delay * (2**attempt) + random.uniform(0, 0.1)
+                        time.sleep(delay)
+                        continue
+                    raise
+            raise RoomReservationError("Unable to complete the reservation.")
+        return wrapper
+    return decorator
+
+
 class ReservationService:
-    """Service for managing reservations."""
-    
+    """Service for managing reservation business logic."""
+
     def __init__(
         self,
         reservation_repo: ReservationRepository,
         room_repo: RoomRepository,
+        validator: BusinessRulesValidator | None = None,
     ) -> None:
+        """Initialize the reservation service with repositories.
+
+        Args:
+            reservation_repo: The repository for reservation data access.
+            room_repo: The repository for room data access.
+            validator: Optional business rules validator. Defaults to new instance.
+        """
         self._reservation_repo = reservation_repo
         self._room_repo = room_repo
-    
+        self._validator = validator or BusinessRulesValidator()
+
+    @retry_on_locked(max_retries=3, base_delay=0.1)
     def create_reservation(
         self,
         room_id: str,
         user_id: str,
         start_time: datetime,
         end_time: datetime,
+        title: str,
+        created_by: str | None = None,
     ) -> Reservation:
-        """Create a new reservation after validation."""
-        # Validate inputs
-        room = self._room_repo.get(room_id)
-        if room is None:
-            raise RoomNotFoundError(f"Room '{room_id}' not found")
-        
-        # Check availability
-        if not self.is_available(room_id, start_time, end_time):
-            raise RoomUnavailableError(...)
-        
-        # Create reservation
-        reservation = Reservation(
-            room_id=room_id,
-            user_id=user_id,
-            start_time=start_time,
-            end_time=end_time,
-        )
-        
+        """Create a new reservation with exclusive lock to prevent race conditions.
+
+        Args:
+            room_id: The unique identifier of the room to reserve.
+            user_id: The unique identifier of the user making the reservation.
+            start_time: When the reservation begins.
+            end_time: When the reservation ends.
+            title: Title or purpose of the reservation.
+            created_by: Optional user ID of who is creating the reservation.
+
+        Returns:
+            The newly created reservation.
+
+        Raises:
+            RoomNotFoundError: If the room does not exist.
+            RoomUnavailableError: If room is already booked for the time.
+            InvalidReservationError: If business rules are violated.
+        """
+        # Validate business rules
+        errors = self._validator.validate(start_time, end_time)
+        if errors:
+            raise InvalidReservationError("; ".join(errors))
+
+        # Use exclusive transaction for atomic check-and-create
+        with self._reservation_repo.exclusive_transaction():
+            if not self._is_available(room_id, start_time, end_time):
+                raise RoomUnavailableError(...)
+
+            reservation = Reservation(
+                room_id=room_id,
+                user_id=user_id,
+                title=title,
+                start_time=start_time,
+                end_time=end_time,
+                status="confirmed",
+            )
+            if created_by:
+                reservation.set_created_by(created_by)
+
+            return self._reservation_repo.save(reservation)
+
+    def cancel_reservation(
+        self,
+        reservation_id: str,
+        updated_by: str | None = None,
+    ) -> Reservation:
+        """Cancel a reservation.
+
+        Args:
+            reservation_id: The unique identifier of the reservation to cancel.
+            updated_by: Optional user ID of who is cancelling the reservation.
+
+        Returns:
+            The cancelled reservation.
+        """
+        reservation = self._reservation_repo.get(reservation_id)
+        if reservation is None:
+            raise ReservationNotFoundError(f"Reservation '{reservation_id}' not found")
+
+        reservation.cancel()
+        if updated_by:
+            reservation.set_updated_by(updated_by)
+
         return self._reservation_repo.save(reservation)
+
+    def get_all_reservations_paginated(
+        self,
+        page: int,
+        page_size: int,
+        active_only: bool = True,
+    ) -> PaginatedResult[Reservation]:
+        """Get all reservations with pagination.
+
+        Args:
+            page: Page number (1-indexed).
+            page_size: Number of items per page.
+            active_only: If True, only return confirmed reservations.
+
+        Returns:
+            Paginated result containing reservations.
+        """
+        return self._reservation_repo.get_all_paginated(page, page_size, active_only)
 ```
 
 ### Docstrings (Google Style)
@@ -395,10 +508,14 @@ system-zarzadzania-rezerwacjami/
 │   ├── __init__.py
 │   ├── room.py                 # Room model
 │   ├── reservation.py          # Reservation model
-│   └── exceptions.py           # Custom exceptions
+│   ├── user.py                # User model
+│   ├── role.py                # Role model
+│   ├── audit.py               # Audit fields mixin
+│   └── exceptions.py          # Custom exceptions
 │
 ├── repositories/               # Data access layer
 │   ├── __init__.py
+│   ├── base.py                # Abstract base classes
 │   ├── room_repository.py      # Room data access
 │   └── reservation_repository.py
 │
@@ -406,6 +523,14 @@ system-zarzadzania-rezerwacjami/
 │   ├── __init__.py
 │   ├── room_service.py         # Room management
 │   └── reservation_service.py  # Reservation management
+│
+├── validation/                  # Business rules validation
+│   ├── __init__.py
+│   └── business_rules_validator.py  # Reservation validation rules
+│
+├── infrastructure/              # Shared infrastructure
+│   ├── __init__.py
+│   └── pagination.py           # PaginatedResult type
 │
 ├── ui/                          # Streamlit interface
 │   ├── __init__.py
@@ -426,17 +551,33 @@ system-zarzadzania-rezerwacjami/
     ├── test_models/
     │   ├── __init__.py
     │   ├── test_room.py
-    │   └── test_reservation.py
+    │   ├── test_reservation.py
+    │   ├── test_user.py
+    │   └── test_audit.py
     │
     ├── test_services/
     │   ├── __init__.py
     │   ├── test_room_service.py
     │   └── test_reservation_service.py
     │
-    └── test_repositories/
+    ├── test_repositories/
+    │   ├── __init__.py
+    │   ├── test_room_repository.py
+    │   ├── test_reservation_repository.py
+    │   └── test_integration.py
+    │
+    ├── test_validation/
+    │   └── test_business_rules_validator.py
+    │
+    ├── test_infrastructure/
+    │   └── test_pagination.py
+    │
+    └── test_concurrency/
         ├── __init__.py
-        ├── test_room_repository.py
-        └── test_reservation_repository.py
+        ├── conftest.py
+        ├── test_exclusive_transaction.py
+        ├── test_reservation_race_condition.py
+        └── test_stress.py
 ```
 
 ### Main Entry Point (main.py)

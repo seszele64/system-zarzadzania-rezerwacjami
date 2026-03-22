@@ -35,3 +35,21 @@ class RoomReservationError(ReservationError):
     """Raised for database/general reservation errors."""
 
     pass
+
+
+class AuthenticationError(Exception):
+    """Base exception for authentication-related errors."""
+
+    pass
+
+
+class UnauthorizedError(AuthenticationError):
+    """Raised when user is not authenticated (401)."""
+
+    pass
+
+
+class ForbiddenError(AuthenticationError):
+    """Raised when user lacks required permissions (403)."""
+
+    pass

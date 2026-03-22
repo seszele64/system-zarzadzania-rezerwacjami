@@ -1,6 +1,5 @@
 """Tests for the Room model."""
 
-
 import pytest
 from pydantic import ValidationError
 

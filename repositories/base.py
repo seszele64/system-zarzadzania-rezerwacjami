@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from datetime import datetime
 
+    from infrastructure.pagination import PaginatedResult
     from models import Reservation, Room
 
 
@@ -58,6 +59,25 @@ class RoomRepository(ABC):
 
         Returns:
             List of rooms matching the filter criteria.
+        """
+        pass
+
+    @abstractmethod
+    def get_all_paginated(
+        self,
+        page: int,
+        page_size: int,
+        include_inactive: bool = False,
+    ) -> PaginatedResult[Room]:
+        """Retrieve all rooms with pagination.
+
+        Args:
+            page: Page number (1-indexed).
+            page_size: Number of items per page.
+            include_inactive: If True, include INACTIVE and MAINTENANCE rooms.
+
+        Returns:
+            Paginated result containing rooms for the requested page.
         """
         pass
 
@@ -207,6 +227,27 @@ class ReservationRepository(ABC):
 
         Returns:
             List of reservations for the room.
+        """
+        pass
+
+    @abstractmethod
+    def find_by_room_id_paginated(
+        self,
+        room_id: str,
+        page: int,
+        page_size: int,
+        active_only: bool = True,
+    ) -> PaginatedResult[Reservation]:
+        """Find all reservations for a specific room with pagination.
+
+        Args:
+            room_id: The room identifier to search for.
+            page: Page number (1-indexed).
+            page_size: Number of items per page.
+            active_only: If True, only return confirmed reservations.
+
+        Returns:
+            Paginated result containing reservations for the room.
         """
         pass
 

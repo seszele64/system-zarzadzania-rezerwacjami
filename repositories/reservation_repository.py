@@ -16,6 +16,7 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlmodel import Session
 
+from infrastructure.pagination import PaginatedResult
 from models import Reservation
 from models.exceptions import RoomReservationError
 from repositories.base import ReservationRepository
@@ -168,6 +169,40 @@ class SQLiteReservationRepository(ReservationRepository):
 
         results = self._session.exec(statement)
         return list(results.scalars().all())
+
+    def find_by_room_id_paginated(
+        self,
+        room_id: str,
+        page: int,
+        page_size: int,
+        active_only: bool = True,
+    ) -> PaginatedResult[Reservation]:
+        """Find all reservations for a specific room with pagination.
+
+        Args:
+            room_id: The room identifier to search for.
+            page: Page number (1-indexed).
+            page_size: Number of items per page.
+            active_only: If True, only return confirmed reservations.
+
+        Returns:
+            Paginated result containing reservations for the room.
+        """
+        # Get all reservations for room
+        all_reservations = self.find_by_room_id(room_id, active_only=active_only)
+
+        # Calculate pagination
+        total = len(all_reservations)
+        start_idx = (page - 1) * page_size
+        end_idx = start_idx + page_size
+        page_items = all_reservations[start_idx:end_idx]
+
+        return PaginatedResult[Reservation](
+            items=page_items,
+            total=total,
+            page=page,
+            page_size=page_size,
+        )
 
     def find_by_user_id(
         self,

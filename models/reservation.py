@@ -8,11 +8,13 @@ from typing import TYPE_CHECKING
 from pydantic import field_validator, model_validator
 from sqlmodel import Field, SQLModel
 
+from models.audit import AuditFields
+
 if TYPE_CHECKING:
     pass
 
 
-class Reservation(SQLModel, table=True):
+class Reservation(SQLModel, AuditFields, table=True):
     """Domain model for a room reservation.
 
     This model represents a reservation of a meeting room by a user.

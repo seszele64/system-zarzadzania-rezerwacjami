@@ -241,9 +241,23 @@ class BusinessRulesValidator:
             )
 
         # Check end time is within business hours
-        # End time can be exactly at business_hours_end (e.g., 18:00)
+        # End time can be exactly at business_hours_end (e.g., 18:00) but not after
         end_hour = end_time.hour
-        if end_hour < self.business_hours_start or end_hour > self.business_hours_end:
+        end_minute = end_time.minute
+        if end_hour < self.business_hours_start:
+            errors.append(
+                "Reservations only allowed between "
+                f"{self.business_hours_start}:00 and "
+                f"{self.business_hours_end}:00 on weekdays"
+            )
+        elif end_hour == self.business_hours_end and end_minute > 0:
+            # End time exceeds business hours (e.g., 18:30 exceeds 18:00)
+            errors.append(
+                "Reservations only allowed between "
+                f"{self.business_hours_start}:00 and "
+                f"{self.business_hours_end}:00 on weekdays"
+            )
+        elif end_hour > self.business_hours_end:
             errors.append(
                 "Reservations only allowed between "
                 f"{self.business_hours_start}:00 and "

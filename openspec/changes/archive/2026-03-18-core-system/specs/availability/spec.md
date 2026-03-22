@@ -242,17 +242,6 @@
 - **WHEN** Room has soft-deleted reservations in the time range
 - **THEN** The system excludes deleted reservations from calculations and deleted records do not block availability
 
-### Requirement: Recurring Reservation Handling
-**SHALL** handle recurring reservations in availability calculations.
-
-#### Scenario: Check availability with recurring reservations
-- **WHEN** Room has recurring reservations (e.g., weekly meeting) covering the requested time
-- **THEN** The system checks all occurrences within the range and marks recurring slots as unavailable
-
-#### Scenario: Check single occurrence of recurring reservation
-- **WHEN** User checks availability for a single occurrence of a recurring reservation that has been cancelled
-- **THEN** The system treats that occurrence as available and only the cancelled occurrence is available
-
 ### Requirement: Partial Room Availability
 **SHALL** correctly represent mixed availability within a time slot.
 

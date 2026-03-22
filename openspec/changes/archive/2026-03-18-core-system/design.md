@@ -40,13 +40,22 @@ The system follows a three-layer architecture:
 
 #### Room Model
 ```python
+from enum import Enum
+
+class RoomStatus(str, Enum):
+    """Room availability status."""
+    ACTIVE = "active"
+    INACTIVE = "inactive"
+    MAINTENANCE = "maintenance"
+
 class Room(SQLModel, table=True):
     id: str = Field(primary_key=True)
     name: str = Field(min_length=1, max_length=100)
     capacity: int = Field(gt=0)
     location: str
     amenities: list[str] = Field(default_factory=list)
-    is_active: bool = Field(default=True)
+    status: RoomStatus = Field(default=RoomStatus.ACTIVE)
+    version: int = Field(default=1)  # For optimistic locking
     created_at: datetime = Field(default_factory=datetime.now)
     updated_at: datetime = Field(default_factory=datetime.now)
 ```
@@ -279,6 +288,16 @@ def retry_on_locked(max_retries: int = 3, base_delay: float = 0.1):
 - **Pros**: Single source of truth, automatic validation
 - **Cons**: Need to convert between ORM and Pydantic
 - **Verdict**: Use SQLModel which handles both
+
+### Decision: Room Status Enum
+- **Pros**: Clear status representation, supports maintenance state, extensible
+- **Cons**: Slightly more complex than boolean flag
+- **Verdict**: Use RoomStatus enum instead of is_active boolean to support maintenance status
+
+### Decision: Optimistic Locking for Room Updates
+- **Pros**: No database-level locking, handles low-contention updates efficiently
+- **Cons**: Requires version column, retry logic on conflicts
+- **Verdict**: Use version column for optimistic locking on room updates (unlike reservations which use pessimistic locking due to higher contention)
 
 ## Data Flow
 

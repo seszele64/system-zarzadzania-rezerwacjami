@@ -144,6 +144,23 @@ class RoomRepository(ABC):
         """
         pass
 
+    @abstractmethod
+    def exists_by_name(self, name: str, exclude_id: str | None = None) -> bool:
+        """Check if a room with the given name exists.
+
+        This method is useful for validating unique room names when
+        creating or updating rooms.
+
+        Args:
+            name: The room name to check for.
+            exclude_id: Optional room ID to exclude from the check.
+                Useful when updating a room to allow the same name.
+
+        Returns:
+            True if a room with the given name exists, False otherwise.
+        """
+        pass
+
 
 class ReservationRepository(ABC):
     """Abstract base class for reservation data access.
@@ -334,6 +351,21 @@ class ReservationRepository(ABC):
 
         Returns:
             List of overlapping reservations.
+        """
+        pass
+
+    @abstractmethod
+    def has_active_reservations(self, room_id: str) -> bool:
+        """Check if a room has any active reservations.
+
+        This method is useful when considering room deletion or status
+        changes to ensure the operation won't orphan existing reservations.
+
+        Args:
+            room_id: The unique identifier of the room to check.
+
+        Returns:
+            True if the room has at least one active reservation, False otherwise.
         """
         pass
 

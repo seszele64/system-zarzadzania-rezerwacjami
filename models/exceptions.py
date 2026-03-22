@@ -37,6 +37,18 @@ class RoomReservationError(ReservationError):
     pass
 
 
+class RoomHasActiveReservationsError(ReservationError):
+    """Raised when attempting to delete a room that has active reservations."""
+
+    pass
+
+
+class DuplicateRoomNameError(ReservationError):
+    """Raised when attempting to create a room with a name that already exists."""
+
+    pass
+
+
 class AuthenticationError(Exception):
     """Base exception for authentication-related errors."""
 

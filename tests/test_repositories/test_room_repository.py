@@ -244,10 +244,109 @@ class TestSQLiteRoomRepository:
         assert result is not None
         assert result.id == "room-001"
 
+    def test_get_by_name_case_insensitive(
+        self, repository, sample_room, session
+    ) -> None:
+        """Test finding a room by name with different case."""
+        session.add(sample_room)
+        session.commit()
+
+        # Test uppercase
+        result_upper = repository.get_by_name("CONFERENCE ROOM A")
+        assert result_upper is not None
+        assert result_upper.id == "room-001"
+
+        # Test lowercase
+        result_lower = repository.get_by_name("conference room a")
+        assert result_lower is not None
+        assert result_lower.id == "room-001"
+
+        # Test mixed case
+        result_mixed = repository.get_by_name("CoNfErEnCe RoOm A")
+        assert result_mixed is not None
+        assert result_mixed.id == "room-001"
+
     def test_get_by_name_nonexistent(self, repository) -> None:
         """Test finding a room by name that doesn't exist."""
         result = repository.get_by_name("Nonexistent Room")
         assert result is None
+
+    def test_exists_by_name_exact_match(self, repository, sample_room, session) -> None:
+        """Test exists_by_name with exact match."""
+        session.add(sample_room)
+        session.commit()
+
+        result = repository.exists_by_name("Conference Room A")
+
+        assert result is True
+
+    def test_exists_by_name_case_insensitive_match(
+        self,
+        repository,
+        sample_room,
+        session,
+    ) -> None:
+        """Test exists_by_name with case-insensitive match."""
+        session.add(sample_room)
+        session.commit()
+
+        # Test uppercase
+        result_upper = repository.exists_by_name("CONFERENCE ROOM A")
+        assert result_upper is True
+
+        # Test lowercase
+        result_lower = repository.exists_by_name("conference room a")
+        assert result_lower is True
+
+        # Test mixed case
+        result_mixed = repository.exists_by_name("CoNfErEnCe RoOm A")
+        assert result_mixed is True
+
+    def test_exists_by_name_nonexistent(self, repository) -> None:
+        """Test exists_by_name when room doesn't exist."""
+        result = repository.exists_by_name("Nonexistent Room")
+        assert result is False
+
+    def test_exists_by_name_with_exclude_id(
+        self,
+        repository,
+        sample_room,
+        session,
+    ) -> None:
+        """Test exists_by_name with exclude_id parameter."""
+        session.add(sample_room)
+        session.commit()
+
+        # Excluding the room itself should return False
+        result = repository.exists_by_name(
+            "Conference Room A",
+            exclude_id="room-001",
+        )
+        assert result is False
+
+        # Excluding a different room should return True
+        result = repository.exists_by_name(
+            "Conference Room A",
+            exclude_id="room-002",
+        )
+        assert result is True
+
+    def test_exists_by_name_with_exclude_id_case_insensitive(
+        self,
+        repository,
+        sample_room,
+        session,
+    ) -> None:
+        """Test exists_by_name with exclude_id and case-insensitive match."""
+        session.add(sample_room)
+        session.commit()
+
+        # Excluding with different case should also work
+        result = repository.exists_by_name(
+            "CONFERENCE ROOM A",
+            exclude_id="room-001",
+        )
+        assert result is False
 
     def test_filter_by_location(self, repository, session) -> None:
         """Test filtering rooms by location."""

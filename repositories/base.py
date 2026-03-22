@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from infrastructure.pagination import PaginatedResult
-    from models import Reservation, Room
+    from models import Reservation, Room, User
 
 
 class RoomRepository(ABC):
@@ -390,5 +390,33 @@ class ReservationRepository(ABC):
             ...     # Critical section - only one thread/process at a time
             ...     if repository.is_available(room_id, start, end):
             ...         repository.save(new_reservation)
+        """
+        pass
+
+
+class UserRepository(ABC):
+    """Abstract base class for user data access.
+
+    This class defines the contract for user storage operations,
+    including retrieval operations needed for authorization checks.
+
+    Example:
+        >>> class InMemoryUserRepository(UserRepository):
+        ...     def __init__(self):
+        ...         self._users = {}
+        ...
+        ...     def get(self, user_id: str) -> Optional[User]:
+        ...         return self._users.get(user_id)
+    """
+
+    @abstractmethod
+    def get(self, user_id: str) -> User | None:
+        """Retrieve a user by their unique identifier.
+
+        Args:
+            user_id: The unique identifier of the user.
+
+        Returns:
+            The User if found, None otherwise.
         """
         pass

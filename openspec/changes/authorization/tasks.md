@@ -9,13 +9,13 @@
 
 ## Phase 2: Authorization Service
 
-- [ ] 2.1 Create `services/authorization_service.py` with `AuthorizationService` class
-- [ ] 2.2 Implement `is_admin(user_id: str) -> bool` method
-- [ ] 2.3 Implement `is_active_user(user_id: str) -> bool` method
-- [ ] 2.4 Implement `can_manage_rooms(user_id: str) -> bool` method
-- [ ] 2.5 Implement `can_manage_reservation(user_id: str, reservation_user_id: str) -> bool` method
-- [ ] 2.6 Implement `can_view_reservation(user_id: str, reservation_user_id: str) -> bool` method
-- [ ] 2.7 Write unit tests for `AuthorizationService` in `tests/test_services/test_authorization_service.py`
+- [x] 2.1 Create `services/authorization_service.py` with `AuthorizationService` class
+- [x] 2.2 Implement `is_admin(user_id: str) -> bool` method
+- [x] 2.3 Implement `is_active_user(user_id: str) -> bool` method
+- [x] 2.4 Implement `can_manage_rooms(user_id: str) -> bool` method
+- [x] 2.5 Implement `can_manage_reservation(user_id: str, reservation_user_id: str) -> bool` method
+- [x] 2.6 Implement `can_view_reservation(user_id: str, reservation_user_id: str) -> bool` method
+- [x] 2.7 Write unit tests for `AuthorizationService` in `tests/test_services/test_authorization_service.py`
 
 ## Phase 3: Authorization Decorators
 

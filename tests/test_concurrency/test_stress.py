@@ -14,6 +14,8 @@ from datetime import datetime
 
 import pytest  # noqa: F401
 
+from tests.test_concurrency.helpers import TimeoutBarrier
+
 from models.exceptions import RoomUnavailableError
 from services.reservation_service import ReservationService
 from tests.conftest import get_valid_reservation_times, get_multiple_valid_slots
@@ -45,7 +47,7 @@ class TestStressConcurrency:
         results: list[object] = []
         errors: list[Exception] = []
         lock = threading.Lock()
-        barrier = threading.Barrier(num_attempts)
+        barrier = TimeoutBarrier(num_attempts, timeout=15.0)
 
         def stress_attempt(thread_id: int) -> None:
             """Simulate a user attempting to reserve."""
@@ -122,7 +124,7 @@ class TestStressConcurrency:
         results: list[object] = []
         errors: list[Exception] = []
         lock = threading.Lock()
-        barrier = threading.Barrier(num_attempts)
+        barrier = TimeoutBarrier(num_attempts, timeout=15.0)
 
         def high_load_attempt(thread_id: int) -> None:
             """Simulate high-load user attempting to reserve."""
@@ -240,7 +242,7 @@ class TestStressConcurrency:
         read_results: list[list[object]] = []
         write_lock = threading.Lock()
         read_lock = threading.Lock()
-        start_barrier = threading.Barrier(num_writers + num_readers)
+        start_barrier = TimeoutBarrier(num_writers + num_readers, timeout=15.0)
 
         # Generate writer slots - 5 slots starting at 2 PM (14:00) on same future day
         writer_slots = get_multiple_valid_slots(
@@ -417,7 +419,7 @@ class TestStressConcurrency:
         results: list[object] = []
         errors: list[Exception] = []
         lock = threading.Lock()
-        barrier = threading.Barrier(num_attempts)
+        barrier = TimeoutBarrier(num_attempts, timeout=15.0)
 
         def retry_test_attempt(thread_id: int) -> None:
             """Attempt with retry mechanism."""

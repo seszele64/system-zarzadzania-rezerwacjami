@@ -10,6 +10,7 @@ from __future__ import annotations
 import sqlite3
 import threading
 import time
+from tests.test_concurrency.helpers import TimeoutBarrier
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
 from typing import Any
@@ -61,7 +62,7 @@ class TestExclusiveTransaction:
             "blocked_thread_done": False,
             "blocked_thread_wait_time": 0,
         }
-        barrier = threading.Barrier(2)
+        barrier = TimeoutBarrier(2, timeout=5.0)
 
         def holding_thread() -> None:
             """Thread that holds the exclusive lock."""
@@ -255,7 +256,7 @@ class TestExclusiveTransaction:
         # We create a scenario where one thread holds the lock
         # and another times out waiting
 
-        barrier = threading.Barrier(2)
+        barrier = TimeoutBarrier(2, timeout=10.0)
         lock_held = threading.Event()
         timeout_occurred = threading.Event()
 
@@ -322,7 +323,7 @@ class TestExclusiveTransaction:
         num_threads = 5
         execution_times: list[tuple[int, float, float]] = []
         lock = threading.Lock()
-        start_barrier = threading.Barrier(num_threads)
+        start_barrier = TimeoutBarrier(num_threads, timeout=10.0)
 
         # Generate slots once before threads start
         slots = get_multiple_valid_slots(num_slots=num_threads, days_in_future=1)

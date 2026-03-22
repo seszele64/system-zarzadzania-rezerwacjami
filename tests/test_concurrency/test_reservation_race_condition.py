@@ -12,14 +12,13 @@ from __future__ import annotations
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime
 
 import pytest  # noqa: F401
 
 from models.exceptions import RoomUnavailableError
-from tests.test_concurrency.helpers import TimeoutBarrier
 from services.reservation_service import ReservationService
-from tests.conftest import get_valid_reservation_times, get_multiple_valid_slots
+from tests.conftest import get_multiple_valid_slots, get_valid_reservation_times
+from tests.test_concurrency.helpers import TimeoutBarrier
 
 
 class TestReservationRaceCondition:
@@ -35,6 +34,7 @@ class TestReservationRaceCondition:
         self,
         session_factory,
         test_room,
+        auth_service,
         concurrent_reservation_params,
     ) -> None:
         """Test that only ONE reservation succeeds when multiple threads
@@ -59,7 +59,9 @@ class TestReservationRaceCondition:
 
             reservation_repo = SQLiteReservationRepository(session)
             room_repo = SQLiteRoomRepository(session)
-            service = ReservationService(reservation_repo, room_repo)
+            service = ReservationService(
+                reservation_repo, room_repo, auth_service=auth_service
+            )
 
             try:
                 # Wait for all threads to be ready
@@ -67,6 +69,7 @@ class TestReservationRaceCondition:
 
                 # Attempt to create reservation
                 reservation = service.create_reservation(
+                    current_user_id=f"user-{thread_id}",
                     room_id=concurrent_reservation_params["room_id"],
                     user_id=f"user-{thread_id}",
                     start_time=start_time,
@@ -121,6 +124,7 @@ class TestReservationRaceCondition:
         self,
         session_factory,
         test_room,
+        auth_service,
     ) -> None:
         """Test that all failed concurrent requests receive RoomUnavailableError.
 
@@ -134,12 +138,15 @@ class TestReservationRaceCondition:
 
         reservation_repo = SQLiteReservationRepository(session)
         room_repo = SQLiteRoomRepository(session)
-        service = ReservationService(reservation_repo, room_repo)
+        service = ReservationService(
+            reservation_repo, room_repo, auth_service=auth_service
+        )
 
         start_time, end_time = get_valid_reservation_times(days_in_future=1)
 
         # Create initial reservation
         service.create_reservation(
+            current_user_id="user-initial",
             room_id="test-room-001",
             user_id="user-initial",
             start_time=start_time,
@@ -159,11 +166,14 @@ class TestReservationRaceCondition:
             session = session_factory.get_session()
             reservation_repo = SQLiteReservationRepository(session)
             room_repo = SQLiteRoomRepository(session)
-            service = ReservationService(reservation_repo, room_repo)
+            service = ReservationService(
+                reservation_repo, room_repo, auth_service=auth_service
+            )
 
             try:
                 barrier.wait()
                 service.create_reservation(
+                    current_user_id=f"user-{thread_id}",
                     room_id="test-room-001",
                     user_id=f"user-{thread_id}",
                     start_time=start_time,
@@ -208,6 +218,7 @@ class TestReservationRaceCondition:
         self,
         session_factory,
         test_room,
+        auth_service,
     ) -> None:
         """Test that there are no orphaned or partial reservations after
         concurrent failures.
@@ -230,11 +241,14 @@ class TestReservationRaceCondition:
 
             reservation_repo = SQLiteReservationRepository(session)
             room_repo = SQLiteRoomRepository(session)
-            service = ReservationService(reservation_repo, room_repo)
+            service = ReservationService(
+                reservation_repo, room_repo, auth_service=auth_service
+            )
 
             try:
                 barrier.wait()
                 reservation = service.create_reservation(
+                    current_user_id=f"user-{thread_id}",
                     room_id="test-room-001",
                     user_id=f"user-{thread_id}",
                     start_time=start_time,
@@ -282,6 +296,7 @@ class TestReservationRaceCondition:
         self,
         session_factory,
         test_room,
+        auth_service,
     ) -> None:
         """Test that rapid concurrent reservation attempts are handled correctly.
 
@@ -303,11 +318,14 @@ class TestReservationRaceCondition:
 
             reservation_repo = SQLiteReservationRepository(session)
             room_repo = SQLiteRoomRepository(session)
-            service = ReservationService(reservation_repo, room_repo)
+            service = ReservationService(
+                reservation_repo, room_repo, auth_service=auth_service
+            )
 
             try:
                 start_barrier.wait()  # Synchronize start
                 reservation = service.create_reservation(
+                    current_user_id=f"rapid-user-{thread_id}",
                     room_id="test-room-001",
                     user_id=f"rapid-user-{thread_id}",
                     start_time=start_time,
@@ -355,6 +373,7 @@ class TestReservationRaceCondition:
         self,
         session_factory,
         test_room,
+        auth_service,
     ) -> None:
         """Test that concurrent reservations for DIFFERENT time slots all succeed.
 
@@ -380,13 +399,16 @@ class TestReservationRaceCondition:
 
             reservation_repo = SQLiteReservationRepository(session)
             room_repo = SQLiteRoomRepository(session)
-            service = ReservationService(reservation_repo, room_repo)
+            service = ReservationService(
+                reservation_repo, room_repo, auth_service=auth_service
+            )
 
             slot_start, slot_end = time_slots[thread_id]
 
             try:
                 barrier.wait()
                 reservation = service.create_reservation(
+                    current_user_id=f"user-slot-{thread_id}",
                     room_id="test-room-001",
                     user_id=f"user-slot-{thread_id}",
                     start_time=slot_start,

@@ -55,15 +55,15 @@
 
 ## Phase 6: Service Exports
 
-- [ ] 6.1 Update `services/__init__.py` to export `AuthorizationService`
-- [ ] 6.2 Update `services/__init__.py` to export authorization exceptions and decorators
+- [x] 6.1 Update `services/__init__.py` to export `AuthorizationService`
+- [x] 6.2 Update `services/__init__.py` to export authorization exceptions and decorators
 
 ## Phase 7: Integration & Validation
 
-- [ ] 7.1 Run full test suite to verify no regressions
-- [ ] 7.2 Run ruff linting and fix any issues
-- [ ] 7.3 Run mypy type checking and fix any issues
-- [ ] 7.4 Validate OpenSpec change with `openspec validate authorization --strict`
+- [x] 7.1 Run full test suite to verify no regressions
+- [x] 7.2 Run ruff linting and fix any issues
+- [x] 7.3 Run mypy type checking and fix any issues
+- [x] 7.4 Validate OpenSpec change with `openspec validate authorization --strict`
 
 ## Summary
 

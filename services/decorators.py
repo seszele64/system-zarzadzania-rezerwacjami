@@ -113,11 +113,15 @@ def require_auth(
     def decorator(func: Callable[P, T]) -> Callable[P, T]:
         @wraps(func)
         def wrapper(*args: P.args, **kwargs: P.kwargs) -> T:
+            # Check for current_user_id in args or kwargs
             if len(args) < 2:
-                raise UnauthorizedError(
-                    "current_user_id is required as the first argument"
-                )
-            current_user_id = cast(str, args[1])
+                if "current_user_id" not in kwargs:
+                    raise UnauthorizedError(
+                        "current_user_id is required as the first argument"
+                    )
+                current_user_id = cast(str, kwargs["current_user_id"])
+            else:
+                current_user_id = cast(str, args[1])
 
             # Get auth_service - either from closure or from self._auth_service
             effective_auth_service = auth_service

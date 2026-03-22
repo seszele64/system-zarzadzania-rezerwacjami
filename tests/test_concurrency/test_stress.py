@@ -10,15 +10,13 @@ from __future__ import annotations
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime
 
 import pytest  # noqa: F401
 
-from tests.test_concurrency.helpers import TimeoutBarrier
-
 from models.exceptions import RoomUnavailableError
 from services.reservation_service import ReservationService
-from tests.conftest import get_valid_reservation_times, get_multiple_valid_slots
+from tests.conftest import get_multiple_valid_slots, get_valid_reservation_times
+from tests.test_concurrency.helpers import TimeoutBarrier
 
 
 class TestStressConcurrency:
@@ -34,6 +32,7 @@ class TestStressConcurrency:
         self,
         session_factory,
         test_room,
+        auth_service,
     ) -> None:
         """Test that when 10 users attempt to reserve the same slot,
         exactly ONE succeeds and nine receive proper error feedback.
@@ -56,11 +55,14 @@ class TestStressConcurrency:
 
             reservation_repo = SQLiteReservationRepository(session)
             room_repo = SQLiteRoomRepository(session)
-            service = ReservationService(reservation_repo, room_repo)
+            service = ReservationService(
+                reservation_repo, room_repo, auth_service=auth_service
+            )
 
             try:
                 barrier.wait()
                 reservation = service.create_reservation(
+                    current_user_id=f"stress-user-{thread_id}",
                     room_id="test-room-001",
                     user_id=f"stress-user-{thread_id}",
                     start_time=start_time,
@@ -111,6 +113,7 @@ class TestStressConcurrency:
         self,
         session_factory,
         test_room,
+        auth_service,
     ) -> None:
         """Test that when 50 users attempt to reserve the same slot,
         exactly ONE succeeds.
@@ -133,11 +136,14 @@ class TestStressConcurrency:
 
             reservation_repo = SQLiteReservationRepository(session)
             room_repo = SQLiteRoomRepository(session)
-            service = ReservationService(reservation_repo, room_repo)
+            service = ReservationService(
+                reservation_repo, room_repo, auth_service=auth_service
+            )
 
             try:
                 barrier.wait()
                 reservation = service.create_reservation(
+                    current_user_id=f"load-user-{thread_id}",
                     room_id="test-room-001",
                     user_id=f"load-user-{thread_id}",
                     start_time=start_time,
@@ -206,6 +212,7 @@ class TestStressConcurrency:
         self,
         session_factory,
         test_room,
+        auth_service,
     ) -> None:
         """Test that mixed concurrent reads and writes don't corrupt data.
 
@@ -221,7 +228,9 @@ class TestStressConcurrency:
 
         reservation_repo = SQLiteReservationRepository(session)
         room_repo = SQLiteRoomRepository(session)
-        service = ReservationService(reservation_repo, room_repo)
+        service = ReservationService(
+            reservation_repo, room_repo, auth_service=auth_service
+        )
 
         # Create initial reservations for different time slots
         initial_slots = get_multiple_valid_slots(
@@ -229,6 +238,7 @@ class TestStressConcurrency:
         )
         for i, (start, end) in enumerate(initial_slots):
             service.create_reservation(
+                current_user_id=f"initial-user-{i}",
                 room_id="test-room-001",
                 user_id=f"initial-user-{i}",
                 start_time=start,
@@ -254,13 +264,16 @@ class TestStressConcurrency:
             session = session_factory.get_session()
             reservation_repo = SQLiteReservationRepository(session)
             room_repo = SQLiteRoomRepository(session)
-            service = ReservationService(reservation_repo, room_repo)
+            service = ReservationService(
+                reservation_repo, room_repo, auth_service=auth_service
+            )
 
             try:
                 start_barrier.wait()
                 # Each writer tries a different time slot
                 slot_start, slot_end = writer_slots[writer_id]
                 reservation = service.create_reservation(
+                    current_user_id=f"writer-{writer_id}",
                     room_id="test-room-001",
                     user_id=f"writer-{writer_id}",
                     start_time=slot_start,
@@ -353,6 +366,7 @@ class TestStressConcurrency:
         self,
         session_factory,
         test_room,
+        auth_service,
     ) -> None:
         """Test that rapid sequential reservations complete efficiently.
 
@@ -366,7 +380,9 @@ class TestStressConcurrency:
 
         reservation_repo = SQLiteReservationRepository(session)
         room_repo = SQLiteRoomRepository(session)
-        service = ReservationService(reservation_repo, room_repo)
+        service = ReservationService(
+            reservation_repo, room_repo, auth_service=auth_service
+        )
 
         start_time_total = time.time()
 
@@ -377,6 +393,7 @@ class TestStressConcurrency:
         )
         for i, (start, end) in enumerate(sequential_slots):
             service.create_reservation(
+                current_user_id=f"sequential-user-{i}",
                 room_id="test-room-001",
                 user_id=f"sequential-user-{i}",
                 start_time=start,
@@ -404,6 +421,7 @@ class TestStressConcurrency:
         self,
         session_factory,
         test_room,
+        auth_service,
     ) -> None:
         """Test that the retry mechanism works under high contention.
 
@@ -428,11 +446,14 @@ class TestStressConcurrency:
 
             reservation_repo = SQLiteReservationRepository(session)
             room_repo = SQLiteRoomRepository(session)
-            service = ReservationService(reservation_repo, room_repo)
+            service = ReservationService(
+                reservation_repo, room_repo, auth_service=auth_service
+            )
 
             try:
                 barrier.wait()
                 reservation = service.create_reservation(
+                    current_user_id=f"retry-user-{thread_id}",
                     room_id="test-room-001",
                     user_id=f"retry-user-{thread_id}",
                     start_time=start_time,

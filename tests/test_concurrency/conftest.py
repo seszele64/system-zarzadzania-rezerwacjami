@@ -10,7 +10,7 @@ from __future__ import annotations
 import threading
 import warnings
 from collections.abc import Callable
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import datetime
 from typing import Any, TypeVar
 
@@ -19,14 +19,15 @@ from sqlalchemy import create_engine
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel
 
-from models import Room
+from models import Room, User
+from models.role import Role
 from repositories import SQLiteReservationRepository, SQLiteRoomRepository
+from repositories.base import UserRepository
+from services.authorization_service import AuthorizationService
 from services.reservation_service import ReservationService
 from tests.test_concurrency.helpers import (
     ManagedThreadPool,
-    ThreadResult,
     TimeoutBarrier,
-    TimeoutBarrierError,
     TimeoutEvent,
 )
 
@@ -97,6 +98,55 @@ def session_factory(concurrency_engine):
         ThreadLocalSessionFactory instance.
     """
     return ThreadLocalSessionFactory(concurrency_engine)
+
+
+class InMemoryUserRepository(UserRepository):
+    """In-memory user repository for testing.
+
+    This repository creates users on-demand when they are looked up,
+    which simplifies test setup for concurrency tests.
+    """
+
+    def __init__(self) -> None:
+        self._users: dict[str, User] = {}
+
+    def get(self, user_id: str) -> User | None:
+        if user_id not in self._users:
+            # Auto-create user with default values for testing
+            self._users[user_id] = User(
+                id=user_id,
+                name=f"Test User {user_id}",
+                email=f"{user_id}@test.com",
+                role=Role.USER,
+                is_active=True,
+            )
+        return self._users[user_id]
+
+    def get_all(self) -> list[User]:
+        return list(self._users.values())
+
+
+@pytest.fixture
+def mock_user_repo() -> UserRepository:
+    """Create an in-memory user repository for testing.
+
+    Returns:
+        An InMemoryUserRepository instance.
+    """
+    return InMemoryUserRepository()
+
+
+@pytest.fixture
+def auth_service(mock_user_repo: UserRepository) -> AuthorizationService:
+    """Create an authorization service for testing.
+
+    Args:
+        mock_user_repo: The user repository to use.
+
+    Returns:
+        An AuthorizationService instance.
+    """
+    return AuthorizationService(mock_user_repo)
 
 
 @pytest.fixture
@@ -209,8 +259,10 @@ class ConcurrentTestHelper:
             num_workers: Number of concurrent workers.
         """
         warnings.warn(
-            "ConcurrentTestHelper is deprecated. Use TimeoutAwareConcurrentTestHelper instead. "
-            "This class may cause tests to hang indefinitely if threads crash before reaching barriers.",
+            "ConcurrentTestHelper is deprecated. Use "
+            "TimeoutAwareConcurrentTestHelper instead. "
+            "This class may cause tests to hang indefinitely "
+            "if threads crash before reaching barriers.",
             DeprecationWarning,
             stacklevel=2,
         )
@@ -481,10 +533,8 @@ def timeout_barrier():
 
     # Cleanup: abort all barriers to release waiting threads
     for barrier in barriers:
-        try:
+        with suppress(Exception):
             barrier.abort()
-        except Exception:
-            pass  # Barrier may already be broken
 
 
 @pytest.fixture
@@ -519,10 +569,8 @@ def managed_thread_pool():
     # Cleanup is handled by context manager, but ensure all pools are done
     for pool in pools:
         if hasattr(pool, "_executor") and pool._executor is not None:
-            try:
+            with suppress(Exception):
                 pool._executor.shutdown(wait=False)
-            except Exception:
-                pass
 
 
 @pytest.fixture
@@ -560,7 +608,5 @@ def concurrent_helper():
 
     # Cleanup: abort all barriers and set all events
     for helper in helpers:
-        try:
+        with suppress(Exception):
             helper.cleanup()
-        except Exception:
-            pass  # Ignore cleanup errors

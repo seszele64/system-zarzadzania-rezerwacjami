@@ -24,8 +24,10 @@ from models.exceptions import (
     RoomReservationError,
     RoomUnavailableError,
 )
+from validation.business_rules_validator import BusinessRulesValidator
 
 if TYPE_CHECKING:
+    from infrastructure.pagination import PaginatedResult
     from repositories import ReservationRepository, RoomRepository
 
 
@@ -109,15 +111,18 @@ class ReservationService:
         self,
         reservation_repo: ReservationRepository,
         room_repo: RoomRepository,
+        validator: BusinessRulesValidator | None = None,
     ) -> None:
         """Initialize the reservation service with repositories.
 
         Args:
             reservation_repo: The repository for reservation data access.
             room_repo: The repository for room data access.
+            validator: Optional business rules validator. Defaults to new instance.
         """
         self._reservation_repo = reservation_repo
         self._room_repo = room_repo
+        self._validator = validator or BusinessRulesValidator()
 
     @retry_on_locked(max_retries=3, base_delay=0.1)
     def create_reservation(
@@ -127,6 +132,7 @@ class ReservationService:
         start_time: datetime,
         end_time: datetime,
         title: str,
+        created_by: str | None = None,
     ) -> Reservation:
         """Create a new reservation with exclusive lock to prevent race conditions.
 
@@ -140,6 +146,7 @@ class ReservationService:
             start_time: When the reservation begins.
             end_time: When the reservation ends.
             title: Title or purpose of the reservation.
+            created_by: Optional user ID of who is creating the reservation.
 
         Returns:
             The newly created reservation.
@@ -148,7 +155,7 @@ class ReservationService:
             RoomNotFoundError: If the room does not exist.
             RoomUnavailableError: If room is already booked for the time.
             RoomReservationError: If database lock cannot be acquired.
-            InvalidReservationError: If time range is invalid.
+            InvalidReservationError: If time range is invalid or business rules violated.
 
         Example:
             >>> from datetime import datetime, timedelta
@@ -163,6 +170,11 @@ class ReservationService:
         # Validate time range
         if end_time <= start_time:
             raise InvalidReservationError("End time must be after start time")
+
+        # Validate business rules
+        errors = self._validator.validate(start_time, end_time)
+        if errors:
+            raise InvalidReservationError("; ".join(errors))
 
         # Validate room exists
         room = self._room_repo.get(room_id)
@@ -190,6 +202,9 @@ class ReservationService:
                 created_at=datetime.now(),
                 updated_at=datetime.now(),
             )
+
+            if created_by:
+                reservation.set_created_by(created_by)
 
             return self._reservation_repo.save(reservation)
 
@@ -257,6 +272,60 @@ class ReservationService:
             return [r for r in all_reservations if r.status == "confirmed"]
         return all_reservations
 
+    def get_all_reservations_paginated(
+        self,
+        page: int,
+        page_size: int,
+        active_only: bool = True,
+    ) -> PaginatedResult[Reservation]:
+        """Get all reservations with pagination.
+
+        Args:
+            page: Page number (1-indexed).
+            page_size: Number of items per page.
+            active_only: If True, only return confirmed reservations.
+                Defaults to True.
+
+        Returns:
+            Paginated result containing reservations.
+
+        Example:
+            >>> result = service.get_all_reservations_paginated(page=1, page_size=10)
+            >>> print(result.items)
+            [Reservation(...), ...]
+        """
+        return self._reservation_repo.get_all_paginated(page, page_size, active_only)
+
+    def get_reservations_by_user_paginated(
+        self,
+        user_id: str,
+        page: int,
+        page_size: int,
+        active_only: bool = True,
+    ) -> PaginatedResult[Reservation]:
+        """Get user reservations with pagination.
+
+        Args:
+            user_id: The unique identifier of the user.
+            page: Page number (1-indexed).
+            page_size: Number of items per page.
+            active_only: If True, only return confirmed reservations.
+                Defaults to True.
+
+        Returns:
+            Paginated result containing user's reservations.
+
+        Example:
+            >>> result = service.get_reservations_by_user_paginated(
+            ...     user_id="user-001", page=1, page_size=10
+            ... )
+            >>> print(result.items)
+            [Reservation(...), ...]
+        """
+        return self._reservation_repo.find_by_user_id_paginated(
+            user_id, page, page_size, active_only
+        )
+
     def get_reservations_by_room(
         self,
         room_id: str,
@@ -297,11 +366,16 @@ class ReservationService:
         """
         return self._reservation_repo.find_by_user_id(user_id, active_only=active_only)
 
-    def cancel_reservation(self, reservation_id: str) -> Reservation:
+    def cancel_reservation(
+        self,
+        reservation_id: str,
+        updated_by: str | None = None,
+    ) -> Reservation:
         """Cancel a reservation.
 
         Args:
             reservation_id: The unique identifier of the reservation to cancel.
+            updated_by: Optional user ID of who is cancelling the reservation.
 
         Returns:
             The cancelled reservation.
@@ -317,6 +391,10 @@ class ReservationService:
             raise ReservationNotFoundError(f"Reservation '{reservation_id}' not found")
 
         reservation.cancel()
+
+        if updated_by:
+            reservation.set_updated_by(updated_by)
+
         return self._reservation_repo.save(reservation)
 
     def get_available_rooms(

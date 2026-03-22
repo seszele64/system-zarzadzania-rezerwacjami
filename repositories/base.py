@@ -270,6 +270,46 @@ class ReservationRepository(ABC):
         pass
 
     @abstractmethod
+    def get_all_paginated(
+        self,
+        page: int,
+        page_size: int,
+        active_only: bool = True,
+    ) -> PaginatedResult[Reservation]:
+        """Get all reservations with pagination.
+
+        Args:
+            page: Page number (1-indexed).
+            page_size: Number of items per page.
+            active_only: If True, only return confirmed reservations.
+
+        Returns:
+            Paginated result containing reservations for the requested page.
+        """
+        pass
+
+    @abstractmethod
+    def find_by_user_id_paginated(
+        self,
+        user_id: str,
+        page: int,
+        page_size: int,
+        active_only: bool = True,
+    ) -> PaginatedResult[Reservation]:
+        """Find all reservations for a specific user with pagination.
+
+        Args:
+            user_id: The user identifier to search for.
+            page: Page number (1-indexed).
+            page_size: Number of items per page.
+            active_only: If True, only return confirmed reservations.
+
+        Returns:
+            Paginated result containing reservations for the user.
+        """
+        pass
+
+    @abstractmethod
     def find_by_room_and_timerange(
         self,
         room_id: str,

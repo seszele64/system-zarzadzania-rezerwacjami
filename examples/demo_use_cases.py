@@ -20,23 +20,27 @@ Output:
 
 from __future__ import annotations
 
-import os
 import sys
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 # Ensure we can import from the project root
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+project_root = Path(__file__).parent.parent.resolve()
+sys.path.insert(0, str(project_root))
 
-from database import get_engine, get_session, init_db
-from models.exceptions import (
+from database import get_engine, get_session, init_db  # noqa: E402
+from models.exceptions import (  # noqa: E402
     InvalidReservationError,
     RoomNotFoundError,
     RoomReservationError,
     RoomUnavailableError,
 )
-from repositories import SQLiteReservationRepository, SQLiteRoomRepository
-from services import ReservationService, RoomService
+from repositories import (  # noqa: E402
+    SQLiteReservationRepository,
+    SQLiteRoomRepository,
+)
+from services import ReservationService, RoomService  # noqa: E402
 
 if TYPE_CHECKING:
     from models import Reservation, Room
@@ -121,9 +125,11 @@ def print_reservation(reservation: Reservation, room_name: str = "") -> None:
     print(f"       ID: {reservation.id}")
     print(f"       Room: {reservation.room_id}")
     print(f"       User: {reservation.user_id}")
-    print(
-        f"       Time: {format_datetime(reservation.start_time)} - {format_time(reservation.end_time)}"
+    time_range = (
+        f"{format_datetime(reservation.start_time)} - "
+        f"{format_time(reservation.end_time)}"
     )
+    print(f"       Time: {time_range}")
     print(f"       Status: {reservation.status}")
     print()
 
@@ -237,9 +243,11 @@ class DemoRunner:
         # Update a room
         print_subheader("Updating Room Capacity")
         room_to_update = self.rooms[1]  # Meeting Room B
-        print_info(
-            f"Updating '{room_to_update.name}' capacity from {room_to_update.capacity} to 12"
+        update_msg = (
+            f"Updating '{room_to_update.name}' capacity from "
+            f"{room_to_update.capacity} to 12"
         )
+        print_info(update_msg)
 
         updated_room = self.room_service.update_room(
             room_to_update.id,
@@ -297,9 +305,11 @@ class DemoRunner:
                 room_name = room.name if room else "Unknown"
                 print_success(f"Created reservation: {reservation.title}")
                 print_info(f"Room: {room_name}")
-                print_info(
-                    f"Time: {format_datetime(reservation.start_time)} - {format_time(reservation.end_time)}\n"
+                time_str = (
+                    f"{format_datetime(reservation.start_time)} - "
+                    f"{format_time(reservation.end_time)}\n"
                 )
+                print_info(time_str)
             except RoomReservationError as e:
                 print_error(str(e))
 
@@ -317,9 +327,11 @@ class DemoRunner:
         check_start = tomorrow + timedelta(hours=1)
         check_end = tomorrow + timedelta(hours=5)
 
-        print_info(
-            f"Checking time range: {format_datetime(check_start)} - {format_time(check_end)}\n"
+        check_range = (
+            f"Checking time range: {format_datetime(check_start)} - "
+            f"{format_time(check_end)}\n"
         )
+        print_info(check_range)
 
         # Get room reservations
         room_reservations = self.reservation_service.get_reservations_by_room(
@@ -329,18 +341,21 @@ class DemoRunner:
 
         print(f"    Booked slots ({len(room_reservations)}):")
         for res in room_reservations:
-            print(
-                f"      • {format_datetime(res.start_time)} - {format_time(res.end_time)}: {res.title}"
+            slot_time = (
+                f"{format_datetime(res.start_time)} - "
+                f"{format_time(res.end_time)}: {res.title}"
             )
+            print(f"      • {slot_time}")
 
         # Check available rooms for a time slot
         print_subheader("Finding Available Rooms for Time Slot")
         slot_start = tomorrow + timedelta(hours=5)
         slot_end = tomorrow + timedelta(hours=6)
 
-        print_info(
+        slot_str = (
             f"Time slot: {format_datetime(slot_start)} - {format_time(slot_end)}\n"
         )
+        print_info(slot_str)
 
         available_rooms = self.reservation_service.get_available_rooms(
             slot_start, slot_end
@@ -373,7 +388,7 @@ class DemoRunner:
             print_info(f"ID: {res_to_cancel.id}\n")
 
             cancelled = self.reservation_service.cancel_reservation(res_to_cancel.id)
-            print_success(f"Reservation cancelled successfully")
+            print_success("Reservation cancelled successfully")
             print_info(f"New status: {cancelled.status}")
 
             # Show updated reservation count
@@ -413,14 +428,16 @@ class DemoRunner:
             title="Existing Meeting",
         )
         print_success(f"Created blocking reservation: {existing_res.title}")
-        print_info(
-            f"Time: {format_datetime(existing_res.start_time)} - {format_time(existing_res.end_time)}\n"
+        existing_time = (
+            f"Time: {format_datetime(existing_res.start_time)} - "
+            f"{format_time(existing_res.end_time)}\n"
         )
+        print_info(existing_time)
 
         # Now try to create an overlapping one
         print_info("Attempting to create overlapping reservation...")
         try:
-            overlapping_res = self.reservation_service.create_reservation(
+            self.reservation_service.create_reservation(
                 room_id=self.rooms[0].id,
                 user_id="user-conflict",
                 start_time=tomorrow + timedelta(hours=10, minutes=30),
@@ -429,7 +446,7 @@ class DemoRunner:
             )
             print_error("Should have failed but reservation was created!")
         except RoomUnavailableError as e:
-            print_success(f"Correctly prevented double-booking!")
+            print_success("Correctly prevented double-booking!")
             print_info(f"Error: {e}")
 
         # Try invalid time range
@@ -438,7 +455,7 @@ class DemoRunner:
             "Attempting to create reservation with end time before start time..."
         )
         try:
-            invalid_res = self.reservation_service.create_reservation(
+            self.reservation_service.create_reservation(
                 room_id=self.rooms[0].id,
                 user_id="user-test",
                 start_time=tomorrow + timedelta(hours=3),
@@ -447,7 +464,7 @@ class DemoRunner:
             )
             print_error("Should have failed but reservation was created!")
         except (InvalidReservationError, RoomReservationError) as e:
-            print_success(f"Correctly rejected invalid time range!")
+            print_success("Correctly rejected invalid time range!")
             print_info(f"Error: {e}")
 
         # Try non-existent room
@@ -456,7 +473,7 @@ class DemoRunner:
             "Attempting to create reservation for room ID 'non-existent-room'..."
         )
         try:
-            nonexistent_res = self.reservation_service.create_reservation(
+            self.reservation_service.create_reservation(
                 room_id="non-existent-room",
                 user_id="user-test",
                 start_time=tomorrow + timedelta(hours=5),
@@ -465,7 +482,7 @@ class DemoRunner:
             )
             print_error("Should have failed but reservation was created!")
         except RoomNotFoundError as e:
-            print_success(f"Correctly rejected non-existent room!")
+            print_success("Correctly rejected non-existent room!")
             print_info(f"Error: {e}")
 
     def demo_final_summary(self) -> None:

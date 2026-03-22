@@ -11,6 +11,7 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlmodel import Session
 
+from infrastructure.pagination import PaginatedResult
 from models import Room, RoomStatus
 from models.exceptions import RoomReservationError
 from repositories.base import RoomRepository
@@ -81,6 +82,38 @@ class SQLiteRoomRepository(RoomRepository):
 
         results = self._session.exec(statement)
         return list(results.scalars().all())
+
+    def get_all_paginated(
+        self,
+        page: int,
+        page_size: int,
+        include_inactive: bool = False,
+    ) -> PaginatedResult[Room]:
+        """Retrieve all rooms with pagination.
+
+        Args:
+            page: Page number (1-indexed).
+            page_size: Number of items per page.
+            include_inactive: If True, include INACTIVE and MAINTENANCE rooms.
+
+        Returns:
+            Paginated result containing rooms for the requested page.
+        """
+        # Get all rooms (or filtered)
+        all_rooms = self.get_all(include_inactive=include_inactive)
+
+        # Calculate pagination
+        total = len(all_rooms)
+        start_idx = (page - 1) * page_size
+        end_idx = start_idx + page_size
+        page_items = all_rooms[start_idx:end_idx]
+
+        return PaginatedResult[Room](
+            items=page_items,
+            total=total,
+            page=page,
+            page_size=page_size,
+        )
 
     def save(self, room: Room) -> Room:
         """Save or update a room.

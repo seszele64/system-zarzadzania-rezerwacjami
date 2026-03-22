@@ -17,6 +17,8 @@ from models.exceptions import (
     RoomNotFoundError,
 )
 from repositories import ReservationRepository, RoomRepository
+from services.authorization_service import AuthorizationService
+from services.decorators import require_admin
 
 
 class RoomService:
@@ -45,18 +47,23 @@ class RoomService:
         self,
         room_repo: RoomRepository,
         reservation_repo: ReservationRepository,
+        auth_service: AuthorizationService | None = None,
     ) -> None:
         """Initialize the room service with repositories.
 
         Args:
             room_repo: The repository for room data access.
             reservation_repo: The repository for reservation data access.
+            auth_service: Optional authorization service for permission checks.
         """
         self._room_repo = room_repo
         self._reservation_repo = reservation_repo
+        self._auth_service = auth_service
 
+    @require_admin()
     def create_room(
         self,
+        current_user_id: str,
         name: str,
         capacity: int,
         location: str,
@@ -66,6 +73,7 @@ class RoomService:
         """Create a new room.
 
         Args:
+            current_user_id: The ID of the user creating the room.
             name: The name of the room (1-100 characters).
             capacity: The maximum capacity of the room (>0).
             location: The physical location of the room.
@@ -77,14 +85,17 @@ class RoomService:
 
         Raises:
             ValueError: If validation fails for any field.
+            UnauthorizedError: If current_user_id is not provided.
+            ForbiddenError: If current user is not an admin.
 
         Example:
             >>> room = service.create_room(
+            ...     "admin-user-123",
             ...     name="Meeting Room A",
             ...     capacity=8,
             ...     location="Floor 2, Building B",
             ...     amenities=["projector", "whiteboard"],
-            ...     created_by="user-123",
+            ...     created_by="admin-user-123",
             ... )
         """
         room = Room(
@@ -144,8 +155,10 @@ class RoomService:
         """
         return self._room_repo.get_all(include_inactive=include_inactive)
 
+    @require_admin()
     def update_room(
         self,
+        current_user_id: str,
         room_id: str,
         updated_by: str | None = None,
         **kwargs,
@@ -157,6 +170,7 @@ class RoomService:
         user since it was fetched, a RoomReservationError will be raised.
 
         Args:
+            current_user_id: The ID of the user updating the room.
             room_id: The unique identifier of the room to update.
             updated_by: Optional user ID of the person updating the room.
             **kwargs: The fields to update (name, capacity, location,
@@ -167,12 +181,15 @@ class RoomService:
 
         Raises:
             RoomNotFoundError: If the room does not exist.
+            UnauthorizedError: If current_user_id is not provided.
+            ForbiddenError: If current user is not an admin.
 
         Example:
             >>> # Update room name and capacity
             >>> updated = service.update_room(
+            ...     "admin-user-123",
             ...     "room-001",
-            ...     updated_by="user-456",
+            ...     updated_by="admin-user-123",
             ...     name="New Name",
             ...     capacity=12,
             ... )
@@ -202,7 +219,12 @@ class RoomService:
 
         return self._room_repo.save(room)
 
-    def delete_room(self, room_id: str) -> bool:
+    @require_admin()
+    def delete_room(
+        self,
+        current_user_id: str,
+        room_id: str,
+    ) -> bool:
         """Soft delete a room (sets status to INACTIVE).
 
         This method performs a soft delete to preserve reservation history.
@@ -210,6 +232,7 @@ class RoomService:
         reservations.
 
         Args:
+            current_user_id: The ID of the user deleting the room.
             room_id: The unique identifier of the room to delete.
 
         Returns:
@@ -217,9 +240,11 @@ class RoomService:
 
         Raises:
             RoomHasActiveReservationsError: If the room has active reservations.
+            UnauthorizedError: If current_user_id is not provided.
+            ForbiddenError: If current user is not an admin.
 
         Example:
-            >>> deleted = service.delete_room("room-001")
+            >>> deleted = service.delete_room("admin-user-123", "room-001")
             >>> if deleted:
             ...     print("Room marked as inactive")
         """

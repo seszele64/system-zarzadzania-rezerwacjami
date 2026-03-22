@@ -388,7 +388,7 @@ class SQLiteReservationRepository(ReservationRepository):
 
         lock_file_handle = None
         try:
-            lock_file_handle = open(lock_file_path, "w")
+            lock_file_handle = lock_file_path.open("w")
             fcntl.flock(
                 lock_file_handle.fileno(), fcntl.LOCK_EX
             )  # Blocks until acquired

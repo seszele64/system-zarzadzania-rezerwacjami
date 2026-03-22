@@ -49,19 +49,31 @@ class DuplicateRoomNameError(ReservationError):
     pass
 
 
-class AuthenticationError(Exception):
-    """Base exception for authentication-related errors."""
+class AuthorizationError(ReservationError):
+    """Base exception for authorization-related errors.
+
+    This exception and its subclasses are used when a user
+    lacks permission to perform an action.
+    """
 
     pass
 
 
-class UnauthorizedError(AuthenticationError):
-    """Raised when user is not authenticated (401)."""
+class UnauthorizedError(AuthorizationError):
+    """Raised when user is not authenticated.
+
+    Indicates the user needs to authenticate before
+    performing the requested action (HTTP 401 equivalent).
+    """
 
     pass
 
 
-class ForbiddenError(AuthenticationError):
-    """Raised when user lacks required permissions (403)."""
+class ForbiddenError(AuthorizationError):
+    """Raised when user is authenticated but not authorized.
+
+    Indicates the authenticated user does not have permission
+    to perform the requested action (HTTP 403 equivalent).
+    """
 
     pass

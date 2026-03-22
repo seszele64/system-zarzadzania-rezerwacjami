@@ -24,9 +24,10 @@ Usage Examples:
 from __future__ import annotations
 
 import threading
-from concurrent.futures import ThreadPoolExecutor, Future
+from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
-from typing import Any, Callable, Generic, TypeVar, cast
+from typing import Any, Generic, TypeVar
 
 
 class TimeoutBarrierError(Exception):
@@ -156,7 +157,7 @@ class TimeoutBarrier:
         try:
             # Use timeout to prevent indefinite blocking
             return self._barrier.wait(timeout=self._timeout)
-        except threading.BrokenBarrierError:
+        except threading.BrokenBarrierError as err:
             # Barrier was broken, likely due to timeout
             # Convert to TimeoutBarrierError with diagnostic info
             waiting = self._barrier.n_waiting
@@ -165,7 +166,7 @@ class TimeoutBarrier:
                 parties=self._parties,
                 waiting=waiting,
                 state="timed_out",
-            )
+            ) from err
 
     def abort(self) -> None:
         """Abort the barrier, releasing all waiting threads.
@@ -368,7 +369,6 @@ class ManagedThreadPool:
         """
         cancelled = 0
         for future in self._futures:
-            if not future.done():
-                if future.cancel():
-                    cancelled += 1
+            if not future.done() and future.cancel():
+                cancelled += 1
         return cancelled

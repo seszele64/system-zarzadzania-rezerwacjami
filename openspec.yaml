@@ -1,0 +1,11 @@
+# OpenSpec Configuration
+# This file configures the OpenSpec workspace settings
+
+workspace:
+  # Directory containing change proposals
+  changesDir: openspec/changes
+  
+  # Directory containing capability specifications
+  specsDir: openspec/specs
+
+schema: spec-driven

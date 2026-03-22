@@ -13,11 +13,15 @@ import pytest
 from models import Room, RoomStatus
 from models.exceptions import (
     DuplicateRoomNameError,
+    ForbiddenError,
     RoomHasActiveReservationsError,
     RoomNotFoundError,
 )
-from repositories import ReservationRepository, RoomRepository
+from models.role import Role
+from models.user import User
+from repositories import ReservationRepository, RoomRepository, UserRepository
 from services import RoomService
+from services.authorization_service import AuthorizationService
 
 
 class TestRoomService:
@@ -40,17 +44,57 @@ class TestRoomService:
         return repo
 
     @pytest.fixture
+    def mock_user_repo(self) -> MagicMock:
+        """Create a mock UserRepository."""
+        return create_autospec(UserRepository, instance=True)
+
+    @pytest.fixture
+    def mock_auth_service(self, mock_user_repo: MagicMock) -> AuthorizationService:
+        """Create an AuthorizationService with mock user repo."""
+        return AuthorizationService(mock_user_repo)
+
+    @pytest.fixture
+    def admin_user(self) -> User:
+        """Create an admin user for testing."""
+        return User(
+            id="admin-001",
+            name="Admin User",
+            email="admin@example.com",
+            role=Role.ADMIN,
+            is_active=True,
+        )
+
+    @pytest.fixture
+    def regular_user(self) -> User:
+        """Create a regular user for testing."""
+        return User(
+            id="user-001",
+            name="Regular User",
+            email="user@example.com",
+            role=Role.USER,
+            is_active=True,
+        )
+
+    @pytest.fixture
     def room_service(
-        self, mock_room_repo: MagicMock, mock_reservation_repo: MagicMock
+        self,
+        mock_room_repo: MagicMock,
+        mock_reservation_repo: MagicMock,
+        mock_auth_service: AuthorizationService,
     ) -> RoomService:
-        """Create a RoomService with mocked repositories."""
-        return RoomService(mock_room_repo, mock_reservation_repo)
+        """Create a RoomService with mocked repositories and auth service."""
+        return RoomService(mock_room_repo, mock_reservation_repo, mock_auth_service)
 
     def test_create_room_success(
-        self, room_service: RoomService, mock_room_repo: MagicMock
+        self,
+        room_service: RoomService,
+        mock_room_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test successful room creation."""
         # Arrange
+        mock_user_repo.get.return_value = admin_user
         expected_room = Room(
             id="test-id",
             name="Conference Room",
@@ -62,6 +106,7 @@ class TestRoomService:
 
         # Act
         room_service.create_room(
+            "admin-001",
             name="Conference Room",
             capacity=10,
             location="Floor 1",
@@ -79,10 +124,15 @@ class TestRoomService:
         assert saved_room.version == 1
 
     def test_create_room_without_amenities(
-        self, room_service: RoomService, mock_room_repo: MagicMock
+        self,
+        room_service: RoomService,
+        mock_room_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test room creation without amenities."""
         # Arrange
+        mock_user_repo.get.return_value = admin_user
         expected_room = Room(
             id="test-id",
             name="Simple Room",
@@ -93,6 +143,7 @@ class TestRoomService:
 
         # Act
         room_service.create_room(
+            "admin-001",
             name="Simple Room",
             capacity=5,
             location="Floor 2",
@@ -104,10 +155,15 @@ class TestRoomService:
         assert saved_room.amenities == []
 
     def test_create_room_with_audit_user(
-        self, room_service: RoomService, mock_room_repo: MagicMock
+        self,
+        room_service: RoomService,
+        mock_room_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test room creation with created_by audit field."""
         # Arrange
+        mock_user_repo.get.return_value = admin_user
         expected_room = Room(
             id="test-id",
             name="Audited Room",
@@ -118,6 +174,7 @@ class TestRoomService:
 
         # Act
         room_service.create_room(
+            "admin-001",
             name="Audited Room",
             capacity=10,
             location="Floor 1",
@@ -130,10 +187,15 @@ class TestRoomService:
         assert saved_room.created_by == "user-123"
 
     def test_create_room_without_audit_user(
-        self, room_service: RoomService, mock_room_repo: MagicMock
+        self,
+        room_service: RoomService,
+        mock_room_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test room creation without created_by audit field."""
         # Arrange
+        mock_user_repo.get.return_value = admin_user
         expected_room = Room(
             id="test-id",
             name="Simple Room",
@@ -144,6 +206,7 @@ class TestRoomService:
 
         # Act
         room_service.create_room(
+            "admin-001",
             name="Simple Room",
             capacity=5,
             location="Floor 2",
@@ -231,10 +294,15 @@ class TestRoomService:
         assert len(result) == 2
 
     def test_update_room_success(
-        self, room_service: RoomService, mock_room_repo: MagicMock
+        self,
+        room_service: RoomService,
+        mock_room_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test successful room update."""
         # Arrange
+        mock_user_repo.get.return_value = admin_user
         existing_room = Room(
             id="room-001",
             name="Old Name",
@@ -254,6 +322,7 @@ class TestRoomService:
 
         # Act
         room_service.update_room(
+            "admin-001",
             "room-001",
             name="New Name",
             capacity=10,
@@ -268,24 +337,34 @@ class TestRoomService:
         assert existing_room.location == "Floor 2"
 
     def test_update_room_not_found(
-        self, room_service: RoomService, mock_room_repo: MagicMock
+        self,
+        room_service: RoomService,
+        mock_room_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test updating a non-existent room."""
         # Arrange
+        mock_user_repo.get.return_value = admin_user
         mock_room_repo.get.return_value = None
 
         # Act & Assert
         with pytest.raises(RoomNotFoundError) as exc_info:
-            room_service.update_room("non-existent", name="New Name")
+            room_service.update_room("admin-001", "non-existent", name="New Name")
 
         assert "non-existent" in str(exc_info.value)
         mock_room_repo.get.assert_called_once_with("non-existent")
 
     def test_update_room_partial(
-        self, room_service: RoomService, mock_room_repo: MagicMock
+        self,
+        room_service: RoomService,
+        mock_room_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test partial room update."""
         # Arrange
+        mock_user_repo.get.return_value = admin_user
         existing_room = Room(
             id="room-001",
             name="Room Name",
@@ -297,7 +376,7 @@ class TestRoomService:
         mock_room_repo.save.return_value = existing_room
 
         # Act
-        room_service.update_room("room-001", name="Updated Name")
+        room_service.update_room("admin-001", "room-001", name="Updated Name")
 
         # Assert
         assert existing_room.name == "Updated Name"
@@ -309,14 +388,17 @@ class TestRoomService:
         room_service: RoomService,
         mock_room_repo: MagicMock,
         mock_reservation_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test successful room deletion when no active reservations exist."""
         # Arrange
+        mock_user_repo.get.return_value = admin_user
         mock_reservation_repo.has_active_reservations.return_value = False
         mock_room_repo.delete.return_value = True
 
         # Act
-        result = room_service.delete_room("room-001")
+        result = room_service.delete_room("admin-001", "room-001")
 
         # Assert
         mock_reservation_repo.has_active_reservations.assert_called_once_with(
@@ -330,14 +412,17 @@ class TestRoomService:
         room_service: RoomService,
         mock_room_repo: MagicMock,
         mock_reservation_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test deleting a non-existent room."""
         # Arrange
+        mock_user_repo.get.return_value = admin_user
         mock_reservation_repo.has_active_reservations.return_value = False
         mock_room_repo.delete.return_value = False
 
         # Act
-        result = room_service.delete_room("non-existent")
+        result = room_service.delete_room("admin-001", "non-existent")
 
         # Assert
         mock_reservation_repo.has_active_reservations.assert_called_once_with(
@@ -351,14 +436,17 @@ class TestRoomService:
         room_service: RoomService,
         mock_room_repo: MagicMock,
         mock_reservation_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test that deleting a room with active reservations raises an error."""
         # Arrange
+        mock_user_repo.get.return_value = admin_user
         mock_reservation_repo.has_active_reservations.return_value = True
 
         # Act & Assert
         with pytest.raises(RoomHasActiveReservationsError) as exc_info:
-            room_service.delete_room("room-001")
+            room_service.delete_room("admin-001", "room-001")
 
         assert "room-001" in str(exc_info.value)
         assert "active reservations" in str(exc_info.value)
@@ -372,16 +460,19 @@ class TestRoomService:
         room_service: RoomService,
         mock_room_repo: MagicMock,
         mock_reservation_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test that has_active_reservations is checked before delete_repo.delete."""
         # Arrange
+        mock_user_repo.get.return_value = admin_user
         mock_reservation_repo.has_active_reservations.return_value = True
 
         # Act
         from contextlib import suppress
 
         with suppress(RoomHasActiveReservationsError):
-            room_service.delete_room("room-001")
+            room_service.delete_room("admin-001", "room-001")
 
         # Assert - verify order: has_active_reservations called first, delete not called
         assert mock_reservation_repo.has_active_reservations.call_count == 1, (
@@ -396,15 +487,18 @@ class TestRoomService:
         room_service: RoomService,
         mock_room_repo: MagicMock,
         mock_reservation_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test that deleting a room with only past reservations succeeds."""
         # Arrange
+        mock_user_repo.get.return_value = admin_user
         # has_active_reservations returns False for rooms with only past reservations
         mock_reservation_repo.has_active_reservations.return_value = False
         mock_room_repo.delete.return_value = True
 
         # Act
-        result = room_service.delete_room("room-001")
+        result = room_service.delete_room("admin-001", "room-001")
 
         # Assert
         mock_reservation_repo.has_active_reservations.assert_called_once_with(
@@ -473,10 +567,15 @@ class TestRoomService:
         assert result is None
 
     def test_update_room_ignores_invalid_fields(
-        self, room_service: RoomService, mock_room_repo: MagicMock
+        self,
+        room_service: RoomService,
+        mock_room_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test that update_room ignores invalid fields."""
         # Arrange
+        mock_user_repo.get.return_value = admin_user
         existing_room = Room(
             id="room-001",
             name="Room Name",
@@ -489,6 +588,7 @@ class TestRoomService:
 
         # Act
         room_service.update_room(
+            "admin-001",
             "room-001",
             name="Valid Update",
             invalid_field="Should be ignored",
@@ -500,10 +600,15 @@ class TestRoomService:
         assert not hasattr(existing_room, "invalid_field")
 
     def test_update_room_with_audit_user(
-        self, room_service: RoomService, mock_room_repo: MagicMock
+        self,
+        room_service: RoomService,
+        mock_room_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test room update with updated_by audit field."""
         # Arrange
+        mock_user_repo.get.return_value = admin_user
         existing_room = Room(
             id="room-001",
             name="Old Name",
@@ -523,6 +628,7 @@ class TestRoomService:
 
         # Act
         room_service.update_room(
+            "admin-001",
             "room-001",
             updated_by="user-456",
             name="New Name",
@@ -534,10 +640,15 @@ class TestRoomService:
         assert saved_room.updated_by == "user-456"
 
     def test_update_room_without_audit_user(
-        self, room_service: RoomService, mock_room_repo: MagicMock
+        self,
+        room_service: RoomService,
+        mock_room_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test room update without updated_by audit field."""
         # Arrange
+        mock_user_repo.get.return_value = admin_user
         existing_room = Room(
             id="room-001",
             name="Old Name",
@@ -550,6 +661,7 @@ class TestRoomService:
 
         # Act
         room_service.update_room(
+            "admin-001",
             "room-001",
             name="New Name",
         )
@@ -560,15 +672,21 @@ class TestRoomService:
         assert saved_room.updated_by is None
 
     def test_create_room_duplicate_name_raises_error(
-        self, room_service: RoomService, mock_room_repo: MagicMock
+        self,
+        room_service: RoomService,
+        mock_room_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test that creating a room with duplicate name raises error."""
         # Arrange
+        mock_user_repo.get.return_value = admin_user
         mock_room_repo.exists_by_name.return_value = True
 
         # Act & Assert
         with pytest.raises(DuplicateRoomNameError) as exc_info:
             room_service.create_room(
+                "admin-001",
                 name="Conference Room",
                 capacity=10,
                 location="Floor 1",
@@ -579,16 +697,22 @@ class TestRoomService:
         mock_room_repo.save.assert_not_called()
 
     def test_create_room_duplicate_name_case_insensitive_raises_error(
-        self, room_service: RoomService, mock_room_repo: MagicMock
+        self,
+        room_service: RoomService,
+        mock_room_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test that creating a room with duplicate name (different case)
         raises error."""
         # Arrange
+        mock_user_repo.get.return_value = admin_user
         mock_room_repo.exists_by_name.return_value = True
 
         # Act & Assert
         with pytest.raises(DuplicateRoomNameError) as exc_info:
             room_service.create_room(
+                "admin-001",
                 name="CONFERENCE ROOM",
                 capacity=10,
                 location="Floor 1",
@@ -599,10 +723,15 @@ class TestRoomService:
         mock_room_repo.save.assert_not_called()
 
     def test_create_room_unique_name_succeeds(
-        self, room_service: RoomService, mock_room_repo: MagicMock
+        self,
+        room_service: RoomService,
+        mock_room_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test that creating a room with unique name succeeds."""
         # Arrange
+        mock_user_repo.get.return_value = admin_user
         expected_room = Room(
             id="test-id",
             name="Unique Room Name",
@@ -614,6 +743,7 @@ class TestRoomService:
 
         # Act
         room_service.create_room(
+            "admin-001",
             name="Unique Room Name",
             capacity=10,
             location="Floor 1",
@@ -624,10 +754,15 @@ class TestRoomService:
         mock_room_repo.save.assert_called_once()
 
     def test_update_room_duplicate_name_raises_error(
-        self, room_service: RoomService, mock_room_repo: MagicMock
+        self,
+        room_service: RoomService,
+        mock_room_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test that updating a room name to a duplicate raises error."""
         # Arrange
+        mock_user_repo.get.return_value = admin_user
         existing_room = Room(
             id="room-001",
             name="Original Name",
@@ -641,6 +776,7 @@ class TestRoomService:
         # Act & Assert
         with pytest.raises(DuplicateRoomNameError) as exc_info:
             room_service.update_room(
+                "admin-001",
                 "room-001",
                 name="Duplicate Name",
             )
@@ -652,10 +788,15 @@ class TestRoomService:
         mock_room_repo.save.assert_not_called()
 
     def test_update_room_duplicate_name_case_insensitive_raises_error(
-        self, room_service: RoomService, mock_room_repo: MagicMock
+        self,
+        room_service: RoomService,
+        mock_room_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test that updating a room name to duplicate (different case) raises error."""
         # Arrange
+        mock_user_repo.get.return_value = admin_user
         existing_room = Room(
             id="room-001",
             name="Original Name",
@@ -669,6 +810,7 @@ class TestRoomService:
         # Act & Assert
         with pytest.raises(DuplicateRoomNameError) as exc_info:
             room_service.update_room(
+                "admin-001",
                 "room-001",
                 name="ORIGINAL NAME",
             )
@@ -680,10 +822,15 @@ class TestRoomService:
         mock_room_repo.save.assert_not_called()
 
     def test_update_room_unique_name_succeeds(
-        self, room_service: RoomService, mock_room_repo: MagicMock
+        self,
+        room_service: RoomService,
+        mock_room_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test that updating a room name to a unique name succeeds."""
         # Arrange
+        mock_user_repo.get.return_value = admin_user
         existing_room = Room(
             id="room-001",
             name="Original Name",
@@ -704,6 +851,7 @@ class TestRoomService:
 
         # Act
         room_service.update_room(
+            "admin-001",
             "room-001",
             name="Unique New Name",
         )
@@ -713,3 +861,114 @@ class TestRoomService:
             "Unique New Name", exclude_id="room-001"
         )
         mock_room_repo.save.assert_called_once()
+
+    # Authorization Tests
+
+    def test_create_room_forbidden_for_non_admin(
+        self,
+        room_service: RoomService,
+        mock_user_repo: MagicMock,
+        regular_user: User,
+    ) -> None:
+        """Test that non-admin user gets ForbiddenError on create_room."""
+        # Arrange
+        mock_user_repo.get.return_value = regular_user
+
+        # Act & Assert
+        with pytest.raises(ForbiddenError) as exc_info:
+            room_service.create_room(
+                "user-001",
+                name="Conference Room",
+                capacity=10,
+                location="Floor 1",
+            )
+
+        assert "user-001" in str(exc_info.value)
+        assert "not authorized" in str(exc_info.value)
+
+    def test_update_room_forbidden_for_non_admin(
+        self,
+        room_service: RoomService,
+        mock_user_repo: MagicMock,
+        regular_user: User,
+        mock_room_repo: MagicMock,
+    ) -> None:
+        """Test that non-admin user gets ForbiddenError on update_room."""
+        # Arrange
+        mock_user_repo.get.return_value = regular_user
+        existing_room = Room(
+            id="room-001",
+            name="Room Name",
+            capacity=5,
+            location="Floor 1",
+            version=1,
+        )
+        mock_room_repo.get.return_value = existing_room
+
+        # Act & Assert
+        with pytest.raises(ForbiddenError) as exc_info:
+            room_service.update_room(
+                "user-001",
+                "room-001",
+                name="New Name",
+            )
+
+        assert "user-001" in str(exc_info.value)
+        assert "not authorized" in str(exc_info.value)
+
+    def test_delete_room_forbidden_for_non_admin(
+        self,
+        room_service: RoomService,
+        mock_user_repo: MagicMock,
+        regular_user: User,
+    ) -> None:
+        """Test that non-admin user gets ForbiddenError on delete_room."""
+        # Arrange
+        mock_user_repo.get.return_value = regular_user
+
+        # Act & Assert
+        with pytest.raises(ForbiddenError) as exc_info:
+            room_service.delete_room("user-001", "room-001")
+
+        assert "user-001" in str(exc_info.value)
+        assert "not authorized" in str(exc_info.value)
+
+    def test_get_room_works_without_authorization(
+        self,
+        room_service: RoomService,
+        mock_room_repo: MagicMock,
+    ) -> None:
+        """Test that read operations work without authorization."""
+        # Arrange
+        expected_room = Room(
+            id="room-001",
+            name="Conference Room",
+            capacity=10,
+            location="Floor 1",
+        )
+        mock_room_repo.get.return_value = expected_room
+
+        # Act - no authorization required
+        result = room_service.get_room("room-001")
+
+        # Assert
+        assert result == expected_room
+
+    def test_get_all_rooms_works_without_authorization(
+        self,
+        room_service: RoomService,
+        mock_room_repo: MagicMock,
+    ) -> None:
+        """Test that get_all_rooms works without authorization."""
+        # Arrange
+        rooms = [
+            Room(id="room-001", name="Room 1", capacity=5, location="Floor 1"),
+            Room(id="room-002", name="Room 2", capacity=10, location="Floor 2"),
+        ]
+        mock_room_repo.get_all.return_value = rooms
+
+        # Act - no authorization required
+        result = room_service.get_all_rooms(include_inactive=False)
+
+        # Assert
+        assert len(result) == 2

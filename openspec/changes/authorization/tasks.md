@@ -26,15 +26,15 @@
 
 ## Phase 4: RoomService Authorization Integration
 
-- [ ] 4.1 Add `auth_service: AuthorizationService` parameter to `RoomService.__init__`
-- [ ] 4.2 Add `current_user_id: str` as first parameter to `create_room` method
-- [ ] 4.3 Apply `@require_admin` decorator to `create_room` method
-- [ ] 4.4 Add `current_user_id: str` as first parameter to `update_room` method
-- [ ] 4.5 Apply `@require_admin` decorator to `update_room` method
-- [ ] 4.6 Add `current_user_id: str` as first parameter to `delete_room` method
-- [ ] 4.7 Apply `@require_admin` decorator to `delete_room` method
-- [ ] 4.8 Update existing unit tests in `tests/test_services/test_room_service.py` to pass `current_user_id`
-- [ ] 4.9 Add new unit tests for admin-only access control in `tests/test_services/test_room_service.py`
+- [x] 4.1 Add `auth_service: AuthorizationService` parameter to `RoomService.__init__`
+- [x] 4.2 Add `current_user_id: str` as first parameter to `create_room` method
+- [x] 4.3 Apply `@require_admin` decorator to `create_room` method
+- [x] 4.4 Add `current_user_id: str` as first parameter to `update_room` method
+- [x] 4.5 Apply `@require_admin` decorator to `update_room` method
+- [x] 4.6 Add `current_user_id: str` as first parameter to `delete_room` method
+- [x] 4.7 Apply `@require_admin` decorator to `delete_room` method
+- [x] 4.8 Update existing unit tests in `tests/test_services/test_room_service.py` to pass `current_user_id`
+- [x] 4.9 Add new unit tests for admin-only access control in `tests/test_services/test_room_service.py`
 
 ## Phase 5: ReservationService Authorization Integration
 

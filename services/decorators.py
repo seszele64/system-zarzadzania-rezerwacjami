@@ -21,15 +21,20 @@ T = TypeVar("T")
 
 
 def require_admin(
-    auth_service: AuthorizationService,
+    auth_service: AuthorizationService | None = None,
 ) -> Callable[[Callable[P, T]], Callable[P, T]]:
     """Decorator requiring admin role for the operation.
 
     This decorator checks that the current user has admin privileges
     before allowing the decorated method to execute.
 
+    Can be used in two ways:
+    1. @require_admin(auth_service) - Explicit auth service
+    2. @require_admin - Uses self._auth_service from the instance
+
     Args:
         auth_service: The authorization service for permission checks.
+            If None, will attempt to use self._auth_service from the instance.
 
     Returns:
         A decorator that enforces admin role requirement.
@@ -54,7 +59,17 @@ def require_admin(
                 )
             current_user_id = cast(str, args[1])  # args[0] is self
 
-            if not auth_service.is_admin(current_user_id):
+            # Get auth_service - either from closure or from self._auth_service
+            effective_auth_service = auth_service
+            if effective_auth_service is None:
+                # Try to get from self._auth_service
+                self_arg = args[0]
+                effective_auth_service = getattr(self_arg, "_auth_service", None)
+
+            if effective_auth_service is None:
+                raise UnauthorizedError("AuthorizationService is not configured")
+
+            if not effective_auth_service.is_admin(current_user_id):
                 raise ForbiddenError(
                     f"Admin role required. User '{current_user_id}' is not authorized."
                 )

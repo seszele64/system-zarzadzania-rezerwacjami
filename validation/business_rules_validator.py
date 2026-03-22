@@ -124,7 +124,9 @@ class BusinessRulesValidator:
         errors: list[str] = []
         max_advance = datetime.now() + timedelta(days=self.advance_days_limit)
         if start_time > max_advance:
-            errors.append("Cannot book more than 90 days in advance")
+            errors.append(
+                f"Cannot book more than {self.advance_days_limit} days in advance"
+            )
         return errors
 
     def _check_minimum_notice_rule(self, start_time: datetime) -> list[str]:
@@ -139,7 +141,9 @@ class BusinessRulesValidator:
         errors: list[str] = []
         min_notice_time = datetime.now() + timedelta(hours=self.min_notice_hours)
         if start_time < min_notice_time:
-            errors.append("Must book at least 1 hour in advance")
+            errors.append(
+                f"Must book at least {self.min_notice_hours} hour(s) in advance"
+            )
         return errors
 
     def _check_max_duration_rule(
@@ -160,7 +164,9 @@ class BusinessRulesValidator:
         duration = end_time - start_time
         max_duration = timedelta(hours=self.max_duration_hours)
         if duration > max_duration:
-            errors.append("Maximum reservation duration is 8 hours")
+            errors.append(
+                f"Maximum reservation duration is {self.max_duration_hours} hours"
+            )
         return errors
 
     def _check_min_duration_rule(
@@ -181,7 +187,9 @@ class BusinessRulesValidator:
         duration = end_time - start_time
         min_duration = timedelta(minutes=self.min_duration_minutes)
         if duration < min_duration:
-            errors.append("Minimum reservation duration is 15 minutes")
+            errors.append(
+                f"Minimum reservation duration is {self.min_duration_minutes} minutes"
+            )
         return errors
 
     def _check_business_hours_rule(
@@ -206,13 +214,17 @@ class BusinessRulesValidator:
         # Check that start and end are on weekdays (Monday=0 to Friday=4)
         if start_time.weekday() >= 5:  # Saturday=5, Sunday=6
             errors.append(
-                "Reservations only allowed between 8:00 and 18:00 on weekdays"
+                "Reservations only allowed between "
+                f"{self.business_hours_start}:00 and "
+                f"{self.business_hours_end}:00 on weekdays"
             )
             return errors
 
         if end_time.weekday() >= 5:
             errors.append(
-                "Reservations only allowed between 8:00 and 18:00 on weekdays"
+                "Reservations only allowed between "
+                f"{self.business_hours_start}:00 and "
+                f"{self.business_hours_end}:00 on weekdays"
             )
             return errors
 
@@ -223,7 +235,9 @@ class BusinessRulesValidator:
             or start_hour >= self.business_hours_end
         ):
             errors.append(
-                "Reservations only allowed between 8:00 and 18:00 on weekdays"
+                "Reservations only allowed between "
+                f"{self.business_hours_start}:00 and "
+                f"{self.business_hours_end}:00 on weekdays"
             )
 
         # Check end time is within business hours
@@ -231,7 +245,9 @@ class BusinessRulesValidator:
         end_hour = end_time.hour
         if end_hour < self.business_hours_start or end_hour > self.business_hours_end:
             errors.append(
-                "Reservations only allowed between 8:00 and 18:00 on weekdays"
+                "Reservations only allowed between "
+                f"{self.business_hours_start}:00 and "
+                f"{self.business_hours_end}:00 on weekdays"
             )
 
         return errors

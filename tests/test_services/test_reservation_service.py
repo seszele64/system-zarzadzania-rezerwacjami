@@ -512,6 +512,91 @@ class TestReservationService:
         assert len(result) == 1
         assert result[0].id == "room-002"
 
+    def test_check_room_availability_returns_true_when_available(
+        self, reservation_service, sample_room
+    ) -> None:
+        """Should return True when room has no conflicts."""
+        # Arrange
+        repo = reservation_service._reservation_repo
+        repo.find_by_room_and_timerange.return_value = []
+
+        # Act
+        result = reservation_service.check_room_availability(
+            room_id=sample_room.id,
+            start_time=datetime(2024, 1, 15, 10, 0),
+            end_time=datetime(2024, 1, 15, 11, 0),
+        )
+
+        # Assert
+        assert result is True
+
+    def test_check_room_availability_returns_false_when_unavailable(
+        self, reservation_service, sample_room, sample_reservation
+    ) -> None:
+        """Should return False when room has overlapping reservation."""
+        # Arrange - sample_reservation is 9:00-10:00, check overlapping time
+        repo = reservation_service._reservation_repo
+        repo.find_by_room_and_timerange.return_value = [sample_reservation]
+
+        # Act
+        result = reservation_service.check_room_availability(
+            room_id=sample_room.id,
+            start_time=datetime(2024, 1, 15, 9, 30),
+            end_time=datetime(2024, 1, 15, 10, 30),
+        )
+
+        # Assert
+        assert result is False
+
+    def test_check_room_availability_raises_for_nonexistent_room(
+        self, reservation_service
+    ) -> None:
+        """Should raise RoomNotFoundError for non-existent room."""
+        # Arrange
+        reservation_service._room_repo.get.return_value = None
+
+        # Act & Assert
+        with pytest.raises(RoomNotFoundError):
+            reservation_service.check_room_availability(
+                room_id="nonexistent-room",
+                start_time=datetime(2024, 1, 15, 10, 0),
+                end_time=datetime(2024, 1, 15, 11, 0),
+            )
+
+    def test_check_room_availability_raises_for_invalid_timerange(
+        self, reservation_service, sample_room
+    ) -> None:
+        """Should raise ValueError for invalid time range."""
+        # Arrange
+        reservation_service._room_repo.get.return_value = sample_room
+
+        # Act & Assert
+        with pytest.raises(ValueError):
+            reservation_service.check_room_availability(
+                room_id=sample_room.id,
+                start_time=datetime(2024, 1, 15, 14, 0),
+                end_time=datetime(2024, 1, 15, 10, 0),  # Before start
+            )
+
+    def test_find_conflicts_returns_overlapping_reservations(
+        self, reservation_service, sample_room, sample_reservation
+    ) -> None:
+        """Should return list of overlapping reservations."""
+        # Arrange - sample_reservation is 9:00-10:00
+        repo = reservation_service._reservation_repo
+        repo.find_by_room_and_timerange.return_value = [sample_reservation]
+
+        # Act
+        conflicts = reservation_service.find_conflicts(
+            room_id=sample_room.id,
+            start_time=datetime(2024, 1, 15, 9, 30),
+            end_time=datetime(2024, 1, 15, 10, 30),
+        )
+
+        # Assert
+        assert len(conflicts) == 1
+        assert conflicts[0].id == sample_reservation.id
+
 
 class TestRetryOnLockedDecorator:
     """Test suite for retry_on_locked decorator."""

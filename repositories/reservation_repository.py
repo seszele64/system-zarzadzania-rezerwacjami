@@ -225,6 +225,9 @@ class SQLiteReservationRepository(ReservationRepository):
         Returns:
             List of overlapping reservations.
 
+        Raises:
+            ValueError: If start_time is not before end_time.
+
         Example:
             >>> # Check for conflicts
             >>> conflicts = repo.find_by_room_and_timerange(
@@ -235,6 +238,13 @@ class SQLiteReservationRepository(ReservationRepository):
             >>> if conflicts:
             ...     print("Time slot is not available")
         """
+        # Validate time range order
+        if start_time >= end_time:
+            raise ValueError(
+                f"Invalid time range: start_time ({start_time}) "
+                f"must be before end_time ({end_time})"
+            )
+
         # Find overlapping reservations
         # Overlap condition: (reservation.start_time < end_time)
         #                    AND (reservation.end_time > start_time)

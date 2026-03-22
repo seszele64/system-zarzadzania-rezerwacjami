@@ -350,3 +350,81 @@ class ReservationService:
                 available_rooms.append(room)
 
         return available_rooms
+
+    def check_room_availability(
+        self,
+        room_id: str,
+        start_time: datetime,
+        end_time: datetime,
+    ) -> bool:
+        """Check if a room is available for the given time range.
+
+        This method validates the room exists and has no overlapping
+        confirmed reservations for the specified time range.
+
+        Args:
+            room_id: The unique identifier of the room.
+            start_time: The start of the time range to check.
+            end_time: The end of the time range to check.
+
+        Returns:
+            True if the room is available, False otherwise.
+
+        Raises:
+            RoomNotFoundError: If the room does not exist.
+            ValueError: If start_time is not before end_time.
+        """
+        # Validate room exists
+        room = self._room_repo.get(room_id)
+        if room is None:
+            raise RoomNotFoundError(f"Room '{room_id}' not found")
+
+        # Validate time range
+        if start_time >= end_time:
+            raise ValueError(
+                f"Invalid time range: start_time ({start_time}) must be before "
+                f"end_time ({end_time})"
+            )
+
+        # Check for overlapping reservations
+        overlapping = self._reservation_repo.find_by_room_and_timerange(
+            room_id=room_id,
+            start_time=start_time,
+            end_time=end_time,
+            active_only=True,
+        )
+
+        return len(overlapping) == 0
+
+    def find_conflicts(
+        self,
+        room_id: str,
+        start_time: datetime,
+        end_time: datetime,
+    ) -> list[Reservation]:
+        """Find reservations that conflict with the given time range.
+
+        Args:
+            room_id: The unique identifier of the room.
+            start_time: The start of the time range.
+            end_time: The end of the time range.
+
+        Returns:
+            List of reservations that overlap with the specified time range.
+
+        Raises:
+            ValueError: If start_time is not before end_time.
+        """
+        # Validate time range
+        if start_time >= end_time:
+            raise ValueError(
+                f"Invalid time range: start_time ({start_time}) must be before "
+                f"end_time ({end_time})"
+            )
+
+        return self._reservation_repo.find_by_room_and_timerange(
+            room_id=room_id,
+            start_time=start_time,
+            end_time=end_time,
+            active_only=True,
+        )

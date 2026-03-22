@@ -57,16 +57,13 @@ def _check_room_availability(
     if room.status != RoomStatus.ACTIVE:
         return False
 
-    # Check for overlapping reservations
-    with get_session() as session:
-        reservation_repo = SQLiteReservationRepository(session)
-        overlapping = reservation_repo.find_by_room_and_timerange(
-            room_id=room.id,
-            start_time=start_time,
-            end_time=end_time,
-            active_only=True,
-        )
-        return len(overlapping) == 0
+    # Use service to check availability
+    service = _get_services()
+    return service.check_room_availability(
+        room_id=room.id,
+        start_time=start_time,
+        end_time=end_time,
+    )
 
 
 def _get_all_amenities() -> list[str]:
@@ -233,23 +230,21 @@ def _display_room_availability_card(
 
             # Show current reservations if not available
             if not is_available:
-                with get_session() as session:
-                    reservation_repo = SQLiteReservationRepository(session)
-                    conflicts = reservation_repo.find_by_room_and_timerange(
-                        room_id=room.id,
-                        start_time=start_time,
-                        end_time=end_time,
-                        active_only=True,
-                    )
+                service = _get_services()
+                conflicts = service.find_conflicts(
+                    room_id=room.id,
+                    start_time=start_time,
+                    end_time=end_time,
+                )
 
-                    if conflicts:
-                        st.write("**Conflicting Reservations:**")
-                        for conflict in conflicts[:3]:  # Show max 3
-                            st.caption(
-                                f"• {conflict.title}: "
-                                f"{conflict.start_time.strftime('%H:%M')} - "
-                                f"{conflict.end_time.strftime('%H:%M')}"
-                            )
+                if conflicts:
+                    st.write("**Conflicting Reservations:**")
+                    for conflict in conflicts[:3]:  # Show max 3
+                        st.caption(
+                            f"• {conflict.title}: "
+                            f"{conflict.start_time.strftime('%H:%M')} - "
+                            f"{conflict.end_time.strftime('%H:%M')}"
+                        )
 
 
 def _render_results(

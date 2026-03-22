@@ -665,3 +665,50 @@ class TestSQLiteReservationRepositoryEdgeCases:
         """Test find_by_room_id when room has no reservations."""
         results = repository.find_by_room_id("room-with-no-reservations")
         assert results == []
+
+    def test_find_by_room_and_timerange_rejects_equal_times(
+        self, repository, sample_room
+    ) -> None:
+        """Repository should reject equal start and end times."""
+        start = datetime(2024, 1, 15, 10, 0)
+        end = datetime(2024, 1, 15, 10, 0)  # Same as start
+
+        with pytest.raises(ValueError) as exc_info:
+            repository.find_by_room_and_timerange(
+                room_id="room-001",
+                start_time=start,
+                end_time=end,
+            )
+
+        assert "Invalid time range" in str(exc_info.value)
+
+    def test_find_by_room_and_timerange_rejects_inverted_times(
+        self, repository, sample_room
+    ) -> None:
+        """Repository should reject inverted time ranges."""
+        start = datetime(2024, 1, 15, 14, 0)  # 2:00 PM
+        end = datetime(2024, 1, 15, 10, 0)  # 10:00 AM (before start)
+
+        with pytest.raises(ValueError) as exc_info:
+            repository.find_by_room_and_timerange(
+                room_id="room-001",
+                start_time=start,
+                end_time=end,
+            )
+
+        assert "must be before" in str(exc_info.value)
+
+    def test_find_by_room_and_timerange_accepts_valid_range(
+        self, repository, sample_room
+    ) -> None:
+        """Repository should accept valid time ranges."""
+        start = datetime(2024, 1, 15, 10, 0)
+        end = datetime(2024, 1, 15, 14, 0)
+
+        # Should not raise
+        result = repository.find_by_room_and_timerange(
+            room_id=sample_room.id,
+            start_time=start,
+            end_time=end,
+        )
+        assert isinstance(result, list)

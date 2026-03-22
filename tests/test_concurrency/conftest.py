@@ -8,6 +8,7 @@ to ensure isolation between concurrent test executions.
 from __future__ import annotations
 
 import threading
+import warnings
 from collections.abc import Callable
 from contextlib import contextmanager
 from datetime import datetime
@@ -191,6 +192,12 @@ def concurrent_reservation_params():
 class ConcurrentTestHelper:
     """Helper class for managing concurrent test execution.
 
+    .. deprecated::
+        Use TimeoutAwareConcurrentTestHelper instead. This class uses
+        threading.Barrier which can hang indefinitely if threads crash.
+        TimeoutAwareConcurrentTestHelper uses TimeoutBarrier with mandatory
+        timeouts to prevent test hangs.
+
     This class provides utilities for coordinating concurrent threads
     and collecting their results.
     """
@@ -201,6 +208,12 @@ class ConcurrentTestHelper:
         Args:
             num_workers: Number of concurrent workers.
         """
+        warnings.warn(
+            "ConcurrentTestHelper is deprecated. Use TimeoutAwareConcurrentTestHelper instead. "
+            "This class may cause tests to hang indefinitely if threads crash before reaching barriers.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         self.num_workers = num_workers
         self.results: list[Any] = []
         self.errors: list[Exception] = []

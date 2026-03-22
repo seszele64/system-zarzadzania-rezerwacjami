@@ -38,20 +38,20 @@
 
 ## Phase 5: ReservationService Authorization Integration
 
-- [ ] 5.1 Add `auth_service: AuthorizationService` parameter to `ReservationService.__init__`
-- [ ] 5.2 Add `current_user_id: str` as first parameter to `create_reservation` method
-- [ ] 5.3 Apply `@require_auth` decorator to `create_reservation` method
-- [ ] 5.4 Add `current_user_id: str` as first parameter to `cancel_reservation` method
-- [ ] 5.5 Apply `@require_owner_or_admin` decorator to `cancel_reservation` method
-- [ ] 5.6 Add `current_user_id: str` as first parameter to `get_reservation` method
-- [ ] 5.7 Implement ownership check in `get_reservation` method
-- [ ] 5.8 Add `current_user_id: str` as first parameter to `get_all_reservations` method
-- [ ] 5.9 Implement ownership filtering in `get_all_reservations` method
-- [ ] 5.10 Add `current_user_id: str` as first parameter to `get_available_rooms` method
-- [ ] 5.11 Apply `@require_auth` decorator to `get_available_rooms` method
-- [ ] 5.12 Add `current_user_id: str` as first parameter to paginated methods
-- [ ] 5.13 Update existing unit tests in `tests/test_services/test_reservation_service.py` to pass `current_user_id`
-- [ ] 5.14 Add new unit tests for authorization access control in `tests/test_services/test_reservation_service.py`
+- [x] 5.1 Add `auth_service: AuthorizationService` parameter to `ReservationService.__init__`
+- [x] 5.2 Add `current_user_id: str` as first parameter to `create_reservation` method
+- [x] 5.3 Apply `@require_auth` decorator to `create_reservation` method
+- [x] 5.4 Add `current_user_id: str` as first parameter to `cancel_reservation` method
+- [x] 5.5 Apply `@require_owner_or_admin` decorator to `cancel_reservation` method
+- [x] 5.6 Add `current_user_id: str` as first parameter to `get_reservation` method
+- [x] 5.7 Implement ownership check in `get_reservation` method
+- [x] 5.8 Add `current_user_id: str` as first parameter to `get_all_reservations` method
+- [x] 5.9 Implement ownership filtering in `get_all_reservations` method
+- [x] 5.10 Add `current_user_id: str` as first parameter to `get_available_rooms` method
+- [x] 5.11 Apply `@require_auth` decorator to `get_available_rooms` method
+- [x] 5.12 Add `current_user_id: str` as first parameter to paginated methods
+- [x] 5.13 Update existing unit tests in `tests/test_services/test_reservation_service.py` to pass `current_user_id`
+- [x] 5.14 Add new unit tests for authorization access control in `tests/test_services/test_reservation_service.py`
 
 ## Phase 6: Service Exports
 

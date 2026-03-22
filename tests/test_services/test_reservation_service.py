@@ -15,17 +15,22 @@ import pytest
 
 from models import Reservation, Room
 from models.exceptions import (
+    ForbiddenError,
     InvalidReservationError,
     ReservationNotFoundError,
     RoomNotFoundError,
     RoomReservationError,
     RoomUnavailableError,
+    UnauthorizedError,
 )
-from repositories import ReservationRepository, RoomRepository
+from models.role import Role
+from models.user import User
+from repositories import ReservationRepository, RoomRepository, UserRepository
 from services import ReservationService
+from services.authorization_service import AuthorizationService
 from services.reservation_service import retry_on_locked
-from validation.business_rules_validator import BusinessRulesValidator
 from tests.conftest import get_valid_reservation_times
+from validation.business_rules_validator import BusinessRulesValidator
 
 
 class TestReservationService:
@@ -47,19 +52,56 @@ class TestReservationService:
         return create_autospec(RoomRepository, instance=True)
 
     @pytest.fixture
+    def mock_user_repo(self) -> MagicMock:
+        """Create a mock UserRepository."""
+        return create_autospec(UserRepository, instance=True)
+
+    @pytest.fixture
+    def mock_auth_service(self, mock_user_repo: MagicMock) -> AuthorizationService:
+        """Create an AuthorizationService with mock user repo."""
+        return AuthorizationService(mock_user_repo)
+
+    @pytest.fixture
+    def admin_user(self) -> User:
+        """Create an admin user for testing."""
+        return User(
+            id="admin-001",
+            name="Admin User",
+            email="admin@example.com",
+            role=Role.ADMIN,
+            is_active=True,
+        )
+
+    @pytest.fixture
+    def regular_user(self) -> User:
+        """Create a regular user for testing."""
+        return User(
+            id="user-001",
+            name="Regular User",
+            email="user@example.com",
+            role=Role.USER,
+            is_active=True,
+        )
+
+    @pytest.fixture
     def reservation_service(
         self,
         mock_reservation_repo: MagicMock,
         mock_room_repo: MagicMock,
+        mock_auth_service: AuthorizationService,
     ) -> ReservationService:
-        """Create a ReservationService with mocked repositories."""
-        return ReservationService(mock_reservation_repo, mock_room_repo)
+        """Create a ReservationService with mocked repositories and auth service."""
+        return ReservationService(
+            mock_reservation_repo, mock_room_repo, None, mock_auth_service
+        )
 
     def test_create_reservation_success(
         self,
         reservation_service: ReservationService,
         mock_reservation_repo: MagicMock,
         mock_room_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
         valid_reservation_times: tuple[datetime, datetime],
     ) -> None:
         """Test successful reservation creation."""
@@ -81,9 +123,12 @@ class TestReservationService:
             start_time=start_time,
             end_time=end_time,
         )
+        # Mock admin user for authorization
+        mock_user_repo.get.return_value = admin_user
 
         # Act
         result = reservation_service.create_reservation(
+            "admin-001",  # current_user_id
             room_id="room-001",
             user_id="user-001",
             start_time=start_time,
@@ -103,16 +148,20 @@ class TestReservationService:
         self,
         reservation_service: ReservationService,
         mock_room_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
         valid_reservation_times: tuple[datetime, datetime],
     ) -> None:
         """Test creating a reservation for non-existent room."""
         # Arrange
         start_time, end_time = valid_reservation_times
         mock_room_repo.get.return_value = None
+        mock_user_repo.get.return_value = admin_user
 
         # Act & Assert
         with pytest.raises(RoomNotFoundError) as exc_info:
             reservation_service.create_reservation(
+                "admin-001",
                 room_id="non-existent",
                 user_id="user-001",
                 start_time=start_time,
@@ -127,6 +176,8 @@ class TestReservationService:
         self,
         reservation_service: ReservationService,
         mock_room_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test creating a reservation with invalid time range."""
         # Arrange
@@ -137,6 +188,7 @@ class TestReservationService:
             location="Floor 1",
         )
         mock_room_repo.get.return_value = room
+        mock_user_repo.get.return_value = admin_user
 
         # Use valid start time but end time before start
         start_time, _ = get_valid_reservation_times()
@@ -145,6 +197,7 @@ class TestReservationService:
         # Act & Assert
         with pytest.raises(InvalidReservationError) as exc_info:
             reservation_service.create_reservation(
+                "admin-001",
                 room_id="room-001",
                 user_id="user-001",
                 start_time=start_time,
@@ -159,6 +212,8 @@ class TestReservationService:
         reservation_service: ReservationService,
         mock_reservation_repo: MagicMock,
         mock_room_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
         valid_reservation_times: tuple[datetime, datetime],
     ) -> None:
         """Test creating a reservation when room is not available."""
@@ -171,6 +226,7 @@ class TestReservationService:
             location="Floor 1",
         )
         mock_room_repo.get.return_value = room
+        mock_user_repo.get.return_value = admin_user
         # Simulate existing reservation at the same time
         existing_reservation = Reservation(
             id="res-existing",
@@ -187,6 +243,7 @@ class TestReservationService:
         # Act & Assert
         with pytest.raises(RoomUnavailableError) as exc_info:
             reservation_service.create_reservation(
+                "admin-001",
                 room_id="room-001",
                 user_id="user-001",
                 start_time=start_time,
@@ -202,6 +259,8 @@ class TestReservationService:
         reservation_service: ReservationService,
         mock_reservation_repo: MagicMock,
         mock_room_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
         valid_reservation_times: tuple[datetime, datetime],
     ) -> None:
         """Test that create_reservation uses exclusive transaction."""
@@ -216,9 +275,11 @@ class TestReservationService:
         mock_room_repo.get.return_value = room
         mock_reservation_repo.find_by_room_and_timerange.return_value = []
         mock_reservation_repo.save.return_value = MagicMock(spec=Reservation)
+        mock_user_repo.get.return_value = admin_user
 
         # Act
         reservation_service.create_reservation(
+            "admin-001",
             room_id="room-001",
             user_id="user-001",
             start_time=start_time,
@@ -288,6 +349,8 @@ class TestReservationService:
         self,
         reservation_service: ReservationService,
         mock_reservation_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test getting an existing reservation."""
         # Arrange
@@ -300,9 +363,10 @@ class TestReservationService:
             end_time=datetime(2024, 1, 15, 10, 0),
         )
         mock_reservation_repo.get.return_value = expected_reservation
+        mock_user_repo.get.return_value = admin_user
 
         # Act
-        result = reservation_service.get_reservation("res-001")
+        result = reservation_service.get_reservation("admin-001", "res-001")
 
         # Assert
         mock_reservation_repo.get.assert_called_once_with("res-001")
@@ -312,13 +376,16 @@ class TestReservationService:
         self,
         reservation_service: ReservationService,
         mock_reservation_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test getting a non-existent reservation."""
         # Arrange
         mock_reservation_repo.get.return_value = None
+        mock_user_repo.get.return_value = admin_user
 
         # Act
-        result = reservation_service.get_reservation("non-existent")
+        result = reservation_service.get_reservation("admin-001", "non-existent")
 
         # Assert
         mock_reservation_repo.get.assert_called_once_with("non-existent")
@@ -328,6 +395,8 @@ class TestReservationService:
         self,
         reservation_service: ReservationService,
         mock_reservation_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test getting only active reservations."""
         # Arrange
@@ -352,9 +421,10 @@ class TestReservationService:
             ),
         ]
         mock_reservation_repo.get_all.return_value = reservations
+        mock_user_repo.get.return_value = admin_user
 
         # Act
-        result = reservation_service.get_all_reservations(active_only=True)
+        result = reservation_service.get_all_reservations("admin-001", active_only=True)
 
         # Assert
         assert len(result) == 1
@@ -364,6 +434,8 @@ class TestReservationService:
         self,
         reservation_service: ReservationService,
         mock_reservation_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test getting all reservations including cancelled."""
         # Arrange
@@ -388,9 +460,12 @@ class TestReservationService:
             ),
         ]
         mock_reservation_repo.get_all.return_value = reservations
+        mock_user_repo.get.return_value = admin_user
 
         # Act
-        result = reservation_service.get_all_reservations(active_only=False)
+        result = reservation_service.get_all_reservations(
+            "admin-001", active_only=False
+        )
 
         # Assert
         assert len(result) == 2
@@ -399,6 +474,8 @@ class TestReservationService:
         self,
         reservation_service: ReservationService,
         mock_reservation_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test getting reservations by room."""
         # Arrange
@@ -413,9 +490,10 @@ class TestReservationService:
             ),
         ]
         mock_reservation_repo.find_by_room_id.return_value = reservations
+        mock_user_repo.get.return_value = admin_user
 
         # Act
-        result = reservation_service.get_reservations_by_room("room-001")
+        result = reservation_service.get_reservations_by_room("admin-001", "room-001")
 
         # Assert
         mock_reservation_repo.find_by_room_id.assert_called_once_with(
@@ -428,6 +506,8 @@ class TestReservationService:
         self,
         reservation_service: ReservationService,
         mock_reservation_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test getting reservations by user."""
         # Arrange
@@ -442,9 +522,10 @@ class TestReservationService:
             ),
         ]
         mock_reservation_repo.find_by_user_id.return_value = reservations
+        mock_user_repo.get.return_value = admin_user
 
         # Act
-        result = reservation_service.get_reservations_by_user("user-001")
+        result = reservation_service.get_reservations_by_user("admin-001", "user-001")
 
         # Assert
         mock_reservation_repo.find_by_user_id.assert_called_once_with(
@@ -457,6 +538,8 @@ class TestReservationService:
         self,
         reservation_service: ReservationService,
         mock_reservation_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test successful reservation cancellation."""
         # Arrange
@@ -471,9 +554,10 @@ class TestReservationService:
         )
         mock_reservation_repo.get.return_value = reservation
         mock_reservation_repo.save.return_value = reservation
+        mock_user_repo.get.return_value = admin_user
 
         # Act
-        result = reservation_service.cancel_reservation("res-001")
+        result = reservation_service.cancel_reservation("admin-001", "res-001")
 
         # Assert
         mock_reservation_repo.get.assert_called_once_with("res-001")
@@ -484,14 +568,17 @@ class TestReservationService:
         self,
         reservation_service: ReservationService,
         mock_reservation_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test cancelling a non-existent reservation."""
         # Arrange
         mock_reservation_repo.get.return_value = None
+        mock_user_repo.get.return_value = admin_user
 
         # Act & Assert
         with pytest.raises(ReservationNotFoundError) as exc_info:
-            reservation_service.cancel_reservation("non-existent")
+            reservation_service.cancel_reservation("admin-001", "non-existent")
 
         assert "non-existent" in str(exc_info.value)
 
@@ -500,6 +587,8 @@ class TestReservationService:
         reservation_service: ReservationService,
         mock_room_repo: MagicMock,
         mock_reservation_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test getting available rooms for a time range."""
         # Arrange
@@ -508,6 +597,7 @@ class TestReservationService:
             Room(id="room-002", name="Room 2", capacity=10, location="Floor 2"),
         ]
         mock_room_repo.get_all.return_value = rooms
+        mock_user_repo.get.return_value = admin_user
         # room-001 has a conflict, room-002 is available
         mock_reservation_repo.find_by_room_and_timerange.side_effect = (
             lambda room_id, **kwargs: (
@@ -517,6 +607,7 @@ class TestReservationService:
 
         # Act
         result = reservation_service.get_available_rooms(
+            "admin-001",
             start_time=datetime(2024, 1, 15, 9, 0),
             end_time=datetime(2024, 1, 15, 10, 0),
         )
@@ -527,15 +618,21 @@ class TestReservationService:
         assert result[0].id == "room-002"
 
     def test_check_room_availability_returns_true_when_available(
-        self, reservation_service, sample_room
+        self,
+        reservation_service,
+        sample_room,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Should return True when room has no conflicts."""
         # Arrange
         repo = reservation_service._reservation_repo
         repo.find_by_room_and_timerange.return_value = []
+        mock_user_repo.get.return_value = admin_user
 
         # Act
         result = reservation_service.check_room_availability(
+            "admin-001",
             room_id=sample_room.id,
             start_time=datetime(2024, 1, 15, 10, 0),
             end_time=datetime(2024, 1, 15, 11, 0),
@@ -545,15 +642,22 @@ class TestReservationService:
         assert result is True
 
     def test_check_room_availability_returns_false_when_unavailable(
-        self, reservation_service, sample_room, sample_reservation
+        self,
+        reservation_service,
+        sample_room,
+        sample_reservation,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Should return False when room has overlapping reservation."""
         # Arrange - sample_reservation is 9:00-10:00, check overlapping time
         repo = reservation_service._reservation_repo
         repo.find_by_room_and_timerange.return_value = [sample_reservation]
+        mock_user_repo.get.return_value = admin_user
 
         # Act
         result = reservation_service.check_room_availability(
+            "admin-001",
             room_id=sample_room.id,
             start_time=datetime(2024, 1, 15, 9, 30),
             end_time=datetime(2024, 1, 15, 10, 30),
@@ -563,45 +667,60 @@ class TestReservationService:
         assert result is False
 
     def test_check_room_availability_raises_for_nonexistent_room(
-        self, reservation_service
+        self, reservation_service, mock_user_repo: MagicMock, admin_user: User
     ) -> None:
         """Should raise RoomNotFoundError for non-existent room."""
         # Arrange
         reservation_service._room_repo.get.return_value = None
+        mock_user_repo.get.return_value = admin_user
 
         # Act & Assert
         with pytest.raises(RoomNotFoundError):
             reservation_service.check_room_availability(
+                "admin-001",
                 room_id="nonexistent-room",
                 start_time=datetime(2024, 1, 15, 10, 0),
                 end_time=datetime(2024, 1, 15, 11, 0),
             )
 
     def test_check_room_availability_raises_for_invalid_timerange(
-        self, reservation_service, sample_room
+        self,
+        reservation_service,
+        sample_room,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Should raise ValueError for invalid time range."""
         # Arrange
         reservation_service._room_repo.get.return_value = sample_room
+        mock_user_repo.get.return_value = admin_user
 
         # Act & Assert
         with pytest.raises(ValueError):
             reservation_service.check_room_availability(
+                "admin-001",
                 room_id=sample_room.id,
                 start_time=datetime(2024, 1, 15, 14, 0),
                 end_time=datetime(2024, 1, 15, 10, 0),  # Before start
             )
 
     def test_find_conflicts_returns_overlapping_reservations(
-        self, reservation_service, sample_room, sample_reservation
+        self,
+        reservation_service,
+        sample_room,
+        sample_reservation,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Should return list of overlapping reservations."""
         # Arrange - sample_reservation is 9:00-10:00
         repo = reservation_service._reservation_repo
         repo.find_by_room_and_timerange.return_value = [sample_reservation]
+        mock_user_repo.get.return_value = admin_user
 
         # Act
         conflicts = reservation_service.find_conflicts(
+            "admin-001",
             room_id=sample_room.id,
             start_time=datetime(2024, 1, 15, 9, 30),
             end_time=datetime(2024, 1, 15, 10, 30),
@@ -718,6 +837,27 @@ class TestBusinessRulesValidatorIntegration:
         return create_autospec(RoomRepository, instance=True)
 
     @pytest.fixture
+    def mock_user_repo(self) -> MagicMock:
+        """Create a mock UserRepository."""
+        return create_autospec(UserRepository, instance=True)
+
+    @pytest.fixture
+    def mock_auth_service(self, mock_user_repo: MagicMock) -> AuthorizationService:
+        """Create an AuthorizationService with mock user repo."""
+        return AuthorizationService(mock_user_repo)
+
+    @pytest.fixture
+    def admin_user(self) -> User:
+        """Create an admin user for testing."""
+        return User(
+            id="admin-001",
+            name="Admin User",
+            email="admin@example.com",
+            role=Role.ADMIN,
+            is_active=True,
+        )
+
+    @pytest.fixture
     def validator(self) -> BusinessRulesValidator:
         """Create a BusinessRulesValidator with default settings."""
         return BusinessRulesValidator()
@@ -727,17 +867,20 @@ class TestBusinessRulesValidatorIntegration:
         self,
         mock_reservation_repo: MagicMock,
         mock_room_repo: MagicMock,
+        mock_auth_service: AuthorizationService,
         validator: BusinessRulesValidator,
     ) -> ReservationService:
         """Create a ReservationService with validator."""
         return ReservationService(
-            mock_reservation_repo, mock_room_repo, validator=validator
+            mock_reservation_repo, mock_room_repo, validator, mock_auth_service
         )
 
     def test_valid_reservation_passes_validation(
         self,
         reservation_service: ReservationService,
         mock_room_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
         valid_reservation_times: tuple[datetime, datetime],
     ) -> None:
         """Test that a valid reservation passes validation."""
@@ -750,13 +893,14 @@ class TestBusinessRulesValidatorIntegration:
             location="Floor 1",
         )
         mock_room_repo.get.return_value = room
-        reservation_service._reservation_repo.find_by_room_and_timerange.return_value = []
-        reservation_service._reservation_repo.save.return_value = MagicMock(
-            spec=Reservation
-        )
+        mock_user_repo.get.return_value = admin_user
+        repo = reservation_service._reservation_repo
+        repo.find_by_room_and_timerange.return_value = []
+        repo.save.return_value = MagicMock(spec=Reservation)
 
         # Act & Assert - should not raise
         reservation_service.create_reservation(
+            "admin-001",
             room_id="room-001",
             user_id="user-001",
             start_time=start_time,
@@ -768,6 +912,8 @@ class TestBusinessRulesValidatorIntegration:
         self,
         reservation_service: ReservationService,
         mock_room_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test that reservation exceeding 90-day advance limit fails."""
         # Arrange - 104 days in the future
@@ -782,10 +928,12 @@ class TestBusinessRulesValidatorIntegration:
             id="room-001", name="Conference Room", capacity=10, location="Floor 1"
         )
         mock_room_repo.get.return_value = room
+        mock_user_repo.get.return_value = admin_user
 
         # Act & Assert
         with pytest.raises(InvalidReservationError) as exc_info:
             reservation_service.create_reservation(
+                "admin-001",
                 room_id="room-001",
                 user_id="user-001",
                 start_time=start_time,
@@ -799,6 +947,8 @@ class TestBusinessRulesValidatorIntegration:
         self,
         reservation_service: ReservationService,
         mock_room_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test that reservation with less than 1-hour notice fails."""
         # We need a start_time that is:
@@ -832,6 +982,8 @@ class TestBusinessRulesValidatorIntegration:
         self,
         reservation_service: ReservationService,
         mock_room_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test that reservation exceeding 8-hour maximum duration fails."""
         # Arrange - 9 hour duration (exceeds 8 hour max)
@@ -842,10 +994,12 @@ class TestBusinessRulesValidatorIntegration:
             id="room-001", name="Conference Room", capacity=10, location="Floor 1"
         )
         mock_room_repo.get.return_value = room
+        mock_user_repo.get.return_value = admin_user
 
         # Act & Assert
         with pytest.raises(InvalidReservationError) as exc_info:
             reservation_service.create_reservation(
+                "admin-001",
                 room_id="room-001",
                 user_id="user-001",
                 start_time=start_time,
@@ -859,6 +1013,8 @@ class TestBusinessRulesValidatorIntegration:
         self,
         reservation_service: ReservationService,
         mock_room_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test that reservation shorter than 15-minute minimum duration fails."""
         # Arrange - 10 minute duration (less than 15 minute min)
@@ -869,10 +1025,12 @@ class TestBusinessRulesValidatorIntegration:
             id="room-001", name="Conference Room", capacity=10, location="Floor 1"
         )
         mock_room_repo.get.return_value = room
+        mock_user_repo.get.return_value = admin_user
 
         # Act & Assert
         with pytest.raises(InvalidReservationError) as exc_info:
             reservation_service.create_reservation(
+                "admin-001",
                 room_id="room-001",
                 user_id="user-001",
                 start_time=start_time,
@@ -886,6 +1044,8 @@ class TestBusinessRulesValidatorIntegration:
         self,
         reservation_service: ReservationService,
         mock_room_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test that reservation on weekend (outside business hours) fails."""
         # Arrange - next Saturday at 10:00 AM
@@ -899,10 +1059,12 @@ class TestBusinessRulesValidatorIntegration:
             id="room-001", name="Conference Room", capacity=10, location="Floor 1"
         )
         mock_room_repo.get.return_value = room
+        mock_user_repo.get.return_value = admin_user
 
         # Act & Assert
         with pytest.raises(InvalidReservationError) as exc_info:
             reservation_service.create_reservation(
+                "admin-001",
                 room_id="room-001",
                 user_id="user-001",
                 start_time=start_time,
@@ -916,6 +1078,8 @@ class TestBusinessRulesValidatorIntegration:
         self,
         reservation_service: ReservationService,
         mock_room_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test that reservation starting after business hours fails."""
         # Arrange - Monday at 6:30 PM (after 6:00 PM business hours end)
@@ -929,10 +1093,12 @@ class TestBusinessRulesValidatorIntegration:
             id="room-001", name="Conference Room", capacity=10, location="Floor 1"
         )
         mock_room_repo.get.return_value = room
+        mock_user_repo.get.return_value = admin_user
 
         # Act & Assert
         with pytest.raises(InvalidReservationError) as exc_info:
             reservation_service.create_reservation(
+                "admin-001",
                 room_id="room-001",
                 user_id="user-001",
                 start_time=start_time,
@@ -946,6 +1112,8 @@ class TestBusinessRulesValidatorIntegration:
         self,
         reservation_service: ReservationService,
         mock_room_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test that combined error messages are returned when multiple rules fail."""
         # Arrange - 9 hour duration AND starting after hours
@@ -960,10 +1128,12 @@ class TestBusinessRulesValidatorIntegration:
             id="room-001", name="Conference Room", capacity=10, location="Floor 1"
         )
         mock_room_repo.get.return_value = room
+        mock_user_repo.get.return_value = admin_user
 
         # Act & Assert
         with pytest.raises(InvalidReservationError) as exc_info:
             reservation_service.create_reservation(
+                "admin-001",
                 room_id="room-001",
                 user_id="user-001",
                 start_time=start_time,
@@ -994,19 +1164,45 @@ class TestAuditTrail:
         return create_autospec(RoomRepository, instance=True)
 
     @pytest.fixture
+    def mock_user_repo(self) -> MagicMock:
+        """Create a mock UserRepository."""
+        return create_autospec(UserRepository, instance=True)
+
+    @pytest.fixture
+    def mock_auth_service(self, mock_user_repo: MagicMock) -> AuthorizationService:
+        """Create an AuthorizationService with mock user repo."""
+        return AuthorizationService(mock_user_repo)
+
+    @pytest.fixture
+    def admin_user(self) -> User:
+        """Create an admin user for testing."""
+        return User(
+            id="admin-001",
+            name="Admin User",
+            email="admin@example.com",
+            role=Role.ADMIN,
+            is_active=True,
+        )
+
+    @pytest.fixture
     def reservation_service(
         self,
         mock_reservation_repo: MagicMock,
         mock_room_repo: MagicMock,
+        mock_auth_service: AuthorizationService,
     ) -> ReservationService:
         """Create a ReservationService with mocked repositories."""
-        return ReservationService(mock_reservation_repo, mock_room_repo)
+        return ReservationService(
+            mock_reservation_repo, mock_room_repo, None, mock_auth_service
+        )
 
     def test_create_reservation_sets_created_by_when_provided(
         self,
         reservation_service: ReservationService,
         mock_reservation_repo: MagicMock,
         mock_room_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
         valid_reservation_times: tuple[datetime, datetime],
     ) -> None:
         """Test that create_reservation sets created_by when provided."""
@@ -1020,6 +1216,7 @@ class TestAuditTrail:
         )
         mock_room_repo.get.return_value = room
         mock_reservation_repo.find_by_room_and_timerange.return_value = []
+        mock_user_repo.get.return_value = admin_user
 
         def save_handler(reservation: Reservation) -> Reservation:
             # Verify created_by was set
@@ -1030,6 +1227,7 @@ class TestAuditTrail:
 
         # Act
         reservation_service.create_reservation(
+            "admin-001",
             room_id="room-001",
             user_id="user-001",
             start_time=start_time,
@@ -1046,6 +1244,8 @@ class TestAuditTrail:
         reservation_service: ReservationService,
         mock_reservation_repo: MagicMock,
         mock_room_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
         valid_reservation_times: tuple[datetime, datetime],
     ) -> None:
         """Test that create_reservation leaves created_by None when not provided."""
@@ -1059,6 +1259,7 @@ class TestAuditTrail:
         )
         mock_room_repo.get.return_value = room
         mock_reservation_repo.find_by_room_and_timerange.return_value = []
+        mock_user_repo.get.return_value = admin_user
 
         def save_handler(reservation: Reservation) -> Reservation:
             # Verify created_by was NOT set
@@ -1069,6 +1270,7 @@ class TestAuditTrail:
 
         # Act
         reservation_service.create_reservation(
+            "admin-001",
             room_id="room-001",
             user_id="user-001",
             start_time=start_time,
@@ -1083,6 +1285,8 @@ class TestAuditTrail:
         self,
         reservation_service: ReservationService,
         mock_reservation_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
         valid_reservation_times: tuple[datetime, datetime],
     ) -> None:
         """Test that cancel_reservation sets updated_by when provided."""
@@ -1098,6 +1302,7 @@ class TestAuditTrail:
             status="confirmed",
         )
         mock_reservation_repo.get.return_value = existing_reservation
+        mock_user_repo.get.return_value = admin_user
 
         def save_handler(reservation: Reservation) -> Reservation:
             # Verify updated_by was set
@@ -1107,7 +1312,9 @@ class TestAuditTrail:
         mock_reservation_repo.save.side_effect = save_handler
 
         # Act
-        reservation_service.cancel_reservation("res-001", updated_by="user-456")
+        reservation_service.cancel_reservation(
+            "admin-001", "res-001", updated_by="user-456"
+        )
 
         mock_reservation_repo.save.assert_called_once()
 
@@ -1115,6 +1322,8 @@ class TestAuditTrail:
         self,
         reservation_service: ReservationService,
         mock_reservation_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
         valid_reservation_times: tuple[datetime, datetime],
     ) -> None:
         """Test that cancel_reservation leaves updated_by None when not provided."""
@@ -1130,6 +1339,7 @@ class TestAuditTrail:
             status="confirmed",
         )
         mock_reservation_repo.get.return_value = existing_reservation
+        mock_user_repo.get.return_value = admin_user
 
         def save_handler(reservation: Reservation) -> Reservation:
             # Verify updated_by was NOT set
@@ -1139,7 +1349,7 @@ class TestAuditTrail:
         mock_reservation_repo.save.side_effect = save_handler
 
         # Act
-        reservation_service.cancel_reservation("res-001")
+        reservation_service.cancel_reservation("admin-001", "res-001")
 
         mock_reservation_repo.save.assert_called_once()
 
@@ -1158,18 +1368,44 @@ class TestPagination:
         return create_autospec(RoomRepository, instance=True)
 
     @pytest.fixture
+    def mock_user_repo(self) -> MagicMock:
+        """Create a mock UserRepository."""
+        return create_autospec(UserRepository, instance=True)
+
+    @pytest.fixture
+    def mock_auth_service(self, mock_user_repo: MagicMock) -> AuthorizationService:
+        """Create an AuthorizationService with mock user repo."""
+        return AuthorizationService(mock_user_repo)
+
+    @pytest.fixture
+    def admin_user(self) -> User:
+        """Create an admin user for testing."""
+        return User(
+            id="admin-001",
+            name="Admin User",
+            email="admin@example.com",
+            role=Role.ADMIN,
+            is_active=True,
+        )
+
+    @pytest.fixture
     def reservation_service(
         self,
         mock_reservation_repo: MagicMock,
         mock_room_repo: MagicMock,
+        mock_auth_service: AuthorizationService,
     ) -> ReservationService:
         """Create a ReservationService with mocked repositories."""
-        return ReservationService(mock_reservation_repo, mock_room_repo)
+        return ReservationService(
+            mock_reservation_repo, mock_room_repo, None, mock_auth_service
+        )
 
     def test_get_all_reservations_paginated_returns_correct_page(
         self,
         reservation_service: ReservationService,
         mock_reservation_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
         valid_reservation_times: tuple[datetime, datetime],
     ) -> None:
         """Test that get_all_reservations_paginated returns correct page."""
@@ -1195,9 +1431,12 @@ class TestPagination:
             page=1,
             page_size=5,
         )
+        mock_user_repo.get.return_value = admin_user
 
         # Act
-        result = reservation_service.get_all_reservations_paginated(page=1, page_size=5)
+        result = reservation_service.get_all_reservations_paginated(
+            "admin-001", page=1, page_size=5
+        )
 
         # Assert
         assert len(result.items) == 5
@@ -1210,6 +1449,8 @@ class TestPagination:
         self,
         reservation_service: ReservationService,
         mock_reservation_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test that get_all_reservations_paginated returns correct total."""
         # Arrange
@@ -1221,10 +1462,11 @@ class TestPagination:
             page=2,
             page_size=10,
         )
+        mock_user_repo.get.return_value = admin_user
 
         # Act
         result = reservation_service.get_all_reservations_paginated(
-            page=2, page_size=10
+            "admin-001", page=2, page_size=10
         )
 
         # Assert
@@ -1235,6 +1477,8 @@ class TestPagination:
         self,
         reservation_service: ReservationService,
         mock_reservation_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test that get_all_reservations_paginated filters by active_only."""
         # Arrange
@@ -1246,10 +1490,11 @@ class TestPagination:
             page=1,
             page_size=10,
         )
+        mock_user_repo.get.return_value = admin_user
 
         # Act - active_only=True (default)
         reservation_service.get_all_reservations_paginated(
-            page=1, page_size=10, active_only=True
+            "admin-001", page=1, page_size=10, active_only=True
         )
 
         # Assert
@@ -1260,7 +1505,7 @@ class TestPagination:
 
         # Act - active_only=False
         reservation_service.get_all_reservations_paginated(
-            page=1, page_size=10, active_only=False
+            "admin-001", page=1, page_size=10, active_only=False
         )
 
         # Assert
@@ -1270,6 +1515,8 @@ class TestPagination:
         self,
         reservation_service: ReservationService,
         mock_reservation_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
         valid_reservation_times: tuple[datetime, datetime],
     ) -> None:
         """Test that get_reservations_by_user_paginated filters by user."""
@@ -1295,9 +1542,11 @@ class TestPagination:
             page=1,
             page_size=10,
         )
+        mock_user_repo.get.return_value = admin_user
 
         # Act
         result = reservation_service.get_reservations_by_user_paginated(
+            "admin-001",
             user_id="user-001",
             page=1,
             page_size=10,
@@ -1310,12 +1559,14 @@ class TestPagination:
             "user-001", 1, 10, True
         )
 
-    def test_get_reservations_by_user_paginated_returns_empty_for_user_with_no_reservations(
+    def test_get_reservations_by_user_paginated_empty_for_no_reservations(
         self,
         reservation_service: ReservationService,
         mock_reservation_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
-        """Test that get_reservations_by_user_paginated returns empty for user with no reservations."""
+        """Test paginated by-user returns empty when user has no reservations."""
         # Arrange
         from infrastructure.pagination import PaginatedResult
 
@@ -1325,9 +1576,11 @@ class TestPagination:
             page=1,
             page_size=10,
         )
+        mock_user_repo.get.return_value = admin_user
 
         # Act
         result = reservation_service.get_reservations_by_user_paginated(
+            "admin-001",
             user_id="user-999",
             page=1,
             page_size=10,
@@ -1341,6 +1594,8 @@ class TestPagination:
         self,
         reservation_service: ReservationService,
         mock_reservation_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
     ) -> None:
         """Test that pagination validates page >= 1 and page_size >= 1.
 
@@ -1360,3 +1615,469 @@ class TestPagination:
         with pytest.raises(ValueError) as exc_info:
             PaginatedResult(items=[], total=0, page=1, page_size=0)
         assert "Page size must be at least 1" in str(exc_info.value)
+
+
+class TestAuthorization:
+    """Test suite for authorization functionality in ReservationService."""
+
+    @pytest.fixture
+    def mock_reservation_repo(self) -> MagicMock:
+        """Create a mock ReservationRepository."""
+        return create_autospec(ReservationRepository, instance=True)
+
+    @pytest.fixture
+    def mock_room_repo(self) -> MagicMock:
+        """Create a mock RoomRepository."""
+        return create_autospec(RoomRepository, instance=True)
+
+    @pytest.fixture
+    def mock_user_repo(self) -> MagicMock:
+        """Create a mock UserRepository."""
+        return create_autospec(UserRepository, instance=True)
+
+    @pytest.fixture
+    def mock_auth_service(self, mock_user_repo: MagicMock) -> AuthorizationService:
+        """Create an AuthorizationService with mock user repo."""
+        return AuthorizationService(mock_user_repo)
+
+    @pytest.fixture
+    def admin_user(self) -> User:
+        """Create an admin user for testing."""
+        return User(
+            id="admin-001",
+            name="Admin User",
+            email="admin@example.com",
+            role=Role.ADMIN,
+            is_active=True,
+        )
+
+    @pytest.fixture
+    def regular_user(self) -> User:
+        """Create a regular user for testing."""
+        return User(
+            id="user-001",
+            name="Regular User",
+            email="user@example.com",
+            role=Role.USER,
+            is_active=True,
+        )
+
+    @pytest.fixture
+    def reservation_service(
+        self,
+        mock_reservation_repo: MagicMock,
+        mock_room_repo: MagicMock,
+        mock_auth_service: AuthorizationService,
+    ) -> ReservationService:
+        """Create a ReservationService with mocked repositories and auth service."""
+        return ReservationService(
+            mock_reservation_repo, mock_room_repo, None, mock_auth_service
+        )
+
+    def test_non_owner_non_admin_forbidden_on_cancel(
+        self,
+        reservation_service: ReservationService,
+        mock_reservation_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        regular_user: User,
+    ) -> None:
+        """Test that non-owner non-admin gets ForbiddenError on cancel_reservation."""
+        # Arrange - reservation owned by user-001
+        reservation = Reservation(
+            id="res-001",
+            room_id="room-001",
+            user_id="user-001",  # Owner
+            title="Meeting",
+            start_time=datetime(2024, 1, 15, 9, 0),
+            end_time=datetime(2024, 1, 15, 10, 0),
+            status="confirmed",
+        )
+        mock_reservation_repo.get.return_value = reservation
+        # current_user_id is "user-002" (not owner, not admin)
+        mock_user_repo.get.return_value = User(
+            id="user-002",
+            name="Other User",
+            email="other@example.com",
+            role=Role.USER,
+            is_active=True,
+        )
+
+        # Act & Assert
+        with pytest.raises(ForbiddenError) as exc_info:
+            reservation_service.cancel_reservation("user-002", "res-001")
+
+        assert "not authorized" in str(exc_info.value)
+
+    def test_owner_can_cancel_own_reservation(
+        self,
+        reservation_service: ReservationService,
+        mock_reservation_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        regular_user: User,
+    ) -> None:
+        """Test that owner can cancel their own reservation."""
+        # Arrange - reservation owned by user-001
+        reservation = Reservation(
+            id="res-001",
+            room_id="room-001",
+            user_id="user-001",  # Owner
+            title="Meeting",
+            start_time=datetime(2024, 1, 15, 9, 0),
+            end_time=datetime(2024, 1, 15, 10, 0),
+            status="confirmed",
+        )
+        mock_reservation_repo.get.return_value = reservation
+        mock_reservation_repo.save.return_value = reservation
+        mock_user_repo.get.return_value = regular_user
+
+        # Act - user-001 cancelling their own reservation
+        result = reservation_service.cancel_reservation("user-001", "res-001")
+
+        # Assert
+        mock_reservation_repo.save.assert_called_once()
+        assert result.status == "cancelled"
+
+    def test_admin_can_cancel_any_reservation(
+        self,
+        reservation_service: ReservationService,
+        mock_reservation_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
+        regular_user: User,
+    ) -> None:
+        """Test that admin can cancel any reservation."""
+        # Arrange - reservation owned by regular user
+        reservation = Reservation(
+            id="res-001",
+            room_id="room-001",
+            user_id=regular_user.id,  # Owner is regular user
+            title="Meeting",
+            start_time=datetime(2024, 1, 15, 9, 0),
+            end_time=datetime(2024, 1, 15, 10, 0),
+            status="confirmed",
+        )
+        mock_reservation_repo.get.return_value = reservation
+        mock_reservation_repo.save.return_value = reservation
+        mock_user_repo.get.return_value = admin_user
+
+        # Act - admin cancelling user's reservation
+        result = reservation_service.cancel_reservation("admin-001", "res-001")
+
+        # Assert
+        mock_reservation_repo.save.assert_called_once()
+        assert result.status == "cancelled"
+
+    def test_non_owner_non_admin_forbidden_on_get_reservation(
+        self,
+        reservation_service: ReservationService,
+        mock_reservation_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        regular_user: User,
+    ) -> None:
+        """Test that non-owner non-admin gets ForbiddenError on get_reservation."""
+        # Arrange - reservation owned by user-001
+        reservation = Reservation(
+            id="res-001",
+            room_id="room-001",
+            user_id="user-001",  # Owner
+            title="Meeting",
+            start_time=datetime(2024, 1, 15, 9, 0),
+            end_time=datetime(2024, 1, 15, 10, 0),
+        )
+        mock_reservation_repo.get.return_value = reservation
+        # current_user_id is "user-002" (not owner, not admin)
+        mock_user_repo.get.return_value = User(
+            id="user-002",
+            name="Other User",
+            email="other@example.com",
+            role=Role.USER,
+            is_active=True,
+        )
+
+        # Act & Assert
+        with pytest.raises(ForbiddenError) as exc_info:
+            reservation_service.get_reservation("user-002", "res-001")
+
+        assert "not authorized" in str(exc_info.value)
+
+    def test_regular_user_sees_only_own_reservations_in_get_all(
+        self,
+        reservation_service: ReservationService,
+        mock_reservation_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        regular_user: User,
+    ) -> None:
+        """Test that regular user sees only their own reservations."""
+        # Arrange - multiple reservations for different users
+        reservations = [
+            Reservation(
+                id="res-001",
+                room_id="room-001",
+                user_id="user-001",  # regular_user's reservation
+                title="My Meeting",
+                start_time=datetime(2024, 1, 15, 9, 0),
+                end_time=datetime(2024, 1, 15, 10, 0),
+                status="confirmed",
+            ),
+            Reservation(
+                id="res-002",
+                room_id="room-001",
+                user_id="user-002",  # Other user's reservation
+                title="Other Meeting",
+                start_time=datetime(2024, 1, 15, 11, 0),
+                end_time=datetime(2024, 1, 15, 12, 0),
+                status="confirmed",
+            ),
+            Reservation(
+                id="res-003",
+                room_id="room-001",
+                user_id="user-001",  # regular_user's another reservation
+                title="My Other Meeting",
+                start_time=datetime(2024, 1, 15, 13, 0),
+                end_time=datetime(2024, 1, 15, 14, 0),
+                status="confirmed",
+            ),
+        ]
+        mock_reservation_repo.get_all.return_value = reservations
+        mock_user_repo.get.return_value = regular_user
+
+        # Act
+        result = reservation_service.get_all_reservations("user-001", active_only=True)
+
+        # Assert - should only see user-001's reservations
+        assert len(result) == 2
+        assert all(r.user_id == "user-001" for r in result)
+        assert "res-002" not in [r.id for r in result]
+
+    def test_admin_sees_all_reservations_in_get_all(
+        self,
+        reservation_service: ReservationService,
+        mock_reservation_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
+    ) -> None:
+        """Test that admin sees all reservations in get_all_reservations."""
+        # Arrange - multiple reservations for different users
+        reservations = [
+            Reservation(
+                id="res-001",
+                room_id="room-001",
+                user_id="user-001",
+                title="Meeting 1",
+                start_time=datetime(2024, 1, 15, 9, 0),
+                end_time=datetime(2024, 1, 15, 10, 0),
+                status="confirmed",
+            ),
+            Reservation(
+                id="res-002",
+                room_id="room-001",
+                user_id="user-002",
+                title="Meeting 2",
+                start_time=datetime(2024, 1, 15, 11, 0),
+                end_time=datetime(2024, 1, 15, 12, 0),
+                status="confirmed",
+            ),
+        ]
+        mock_reservation_repo.get_all.return_value = reservations
+        mock_user_repo.get.return_value = admin_user
+
+        # Act
+        result = reservation_service.get_all_reservations("admin-001", active_only=True)
+
+        # Assert - admin should see all reservations
+        assert len(result) == 2
+
+    def test_regular_user_sees_only_own_reservations_in_get_all_paginated(
+        self,
+        reservation_service: ReservationService,
+        mock_reservation_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        regular_user: User,
+    ) -> None:
+        """Test that regular user sees only own reservations in paginated results."""
+        # Arrange
+        from infrastructure.pagination import PaginatedResult
+
+        user_reservations = [
+            Reservation(
+                id="res-001",
+                room_id="room-001",
+                user_id="user-001",
+                title="My Meeting",
+                start_time=datetime(2024, 1, 15, 9, 0),
+                end_time=datetime(2024, 1, 15, 10, 0),
+                status="confirmed",
+            ),
+        ]
+        mock_reservation_repo.find_by_user_id_paginated.return_value = PaginatedResult(
+            items=user_reservations,
+            total=1,
+            page=1,
+            page_size=10,
+        )
+        mock_user_repo.get.return_value = regular_user
+
+        # Act
+        result = reservation_service.get_all_reservations_paginated(
+            "user-001", page=1, page_size=10, active_only=True
+        )
+
+        # Assert - should call find_by_user_id_paginated (filtering by user)
+        mock_reservation_repo.find_by_user_id_paginated.assert_called_once_with(
+            "user-001", 1, 10, True
+        )
+        assert len(result.items) == 1
+
+    def test_admin_sees_all_reservations_in_get_all_paginated(
+        self,
+        reservation_service: ReservationService,
+        mock_reservation_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
+    ) -> None:
+        """Test that admin sees all reservations in paginated results."""
+        # Arrange
+        from infrastructure.pagination import PaginatedResult
+
+        all_reservations = [
+            Reservation(
+                id="res-001",
+                room_id="room-001",
+                user_id="user-001",
+                title="Meeting 1",
+                start_time=datetime(2024, 1, 15, 9, 0),
+                end_time=datetime(2024, 1, 15, 10, 0),
+                status="confirmed",
+            ),
+            Reservation(
+                id="res-002",
+                room_id="room-001",
+                user_id="user-002",
+                title="Meeting 2",
+                start_time=datetime(2024, 1, 15, 11, 0),
+                end_time=datetime(2024, 1, 15, 12, 0),
+                status="confirmed",
+            ),
+        ]
+        mock_reservation_repo.get_all_paginated.return_value = PaginatedResult(
+            items=all_reservations,
+            total=2,
+            page=1,
+            page_size=10,
+        )
+        mock_user_repo.get.return_value = admin_user
+
+        # Act
+        result = reservation_service.get_all_reservations_paginated(
+            "admin-001", page=1, page_size=10, active_only=True
+        )
+
+        # Assert - admin should call get_all_paginated (not filtered by user)
+        mock_reservation_repo.get_all_paginated.assert_called_once_with(1, 10, True)
+        assert len(result.items) == 2
+
+    def test_regular_user_cannot_view_another_users_reservations_by_user(
+        self,
+        reservation_service: ReservationService,
+        mock_reservation_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        regular_user: User,
+    ) -> None:
+        """Test regular user cannot view another user's reservations."""
+        # Arrange
+        mock_user_repo.get.return_value = regular_user
+
+        # Act & Assert
+        with pytest.raises(ForbiddenError) as exc_info:
+            reservation_service.get_reservations_by_user(
+                "user-001",  # current_user
+                "user-002",  # target user - not the same!
+            )
+
+        assert "not authorized" in str(exc_info.value)
+
+    def test_admin_can_view_any_users_reservations_by_user(
+        self,
+        reservation_service: ReservationService,
+        mock_reservation_repo: MagicMock,
+        mock_user_repo: MagicMock,
+        admin_user: User,
+    ) -> None:
+        """Test that admin can view any user's reservations."""
+        # Arrange
+        reservations = [
+            Reservation(
+                id="res-001",
+                room_id="room-001",
+                user_id="user-002",
+                title="Meeting",
+                start_time=datetime(2024, 1, 15, 9, 0),
+                end_time=datetime(2024, 1, 15, 10, 0),
+                status="confirmed",
+            ),
+        ]
+        mock_reservation_repo.find_by_user_id.return_value = reservations
+        mock_user_repo.get.return_value = admin_user
+
+        # Act
+        result = reservation_service.get_reservations_by_user(
+            "admin-001",  # current_user (admin)
+            "user-002",  # target user
+        )
+
+        # Assert
+        assert len(result) == 1
+        mock_reservation_repo.find_by_user_id.assert_called_once_with(
+            "user-002", active_only=True
+        )
+
+    def test_create_reservation_rejects_inactive_user(
+        self,
+        reservation_service: ReservationService,
+        mock_user_repo: MagicMock,
+        valid_reservation_times: tuple[datetime, datetime],
+    ) -> None:
+        """Test that inactive user cannot create reservation."""
+        # Arrange
+        start_time, end_time = valid_reservation_times
+        inactive_user = User(
+            id="inactive-001",
+            name="Inactive User",
+            email="inactive@example.com",
+            role=Role.USER,
+            is_active=False,  # Inactive!
+        )
+        mock_user_repo.get.return_value = inactive_user
+
+        # Act & Assert
+        with pytest.raises(UnauthorizedError):
+            reservation_service.create_reservation(
+                "inactive-001",
+                room_id="room-001",
+                user_id="inactive-001",
+                start_time=start_time,
+                end_time=end_time,
+                title="Meeting",
+            )
+
+    def test_create_reservation_rejects_nonexistent_user(
+        self,
+        reservation_service: ReservationService,
+        mock_user_repo: MagicMock,
+        valid_reservation_times: tuple[datetime, datetime],
+    ) -> None:
+        """Test that non-existent user cannot create reservation."""
+        # Arrange
+        start_time, end_time = valid_reservation_times
+        mock_user_repo.get.return_value = None  # User doesn't exist
+
+        # Act & Assert
+        with pytest.raises(UnauthorizedError):
+            reservation_service.create_reservation(
+                "nonexistent-001",
+                room_id="room-001",
+                user_id="nonexistent-001",
+                start_time=start_time,
+                end_time=end_time,
+                title="Meeting",
+            )

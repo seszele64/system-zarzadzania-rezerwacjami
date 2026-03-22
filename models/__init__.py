@@ -3,6 +3,7 @@
 from models.audit import AuditFields
 from models.exceptions import (
     AuthenticationError,
+    AuthorizationError,
     ForbiddenError,
     InvalidReservationError,
     ReservationError,
@@ -20,6 +21,7 @@ from models.user import User
 __all__ = [
     "AuditFields",
     "AuthenticationError",
+    "AuthorizationError",
     "ForbiddenError",
     "InvalidReservationError",
     "Reservation",

@@ -10,6 +10,8 @@ from pydantic import field_validator
 from sqlalchemy import JSON, Column
 from sqlmodel import Field, SQLModel
 
+from models.audit import AuditFields
+
 if TYPE_CHECKING:
     pass
 
@@ -28,7 +30,7 @@ class RoomStatus(str, Enum):
     MAINTENANCE = "maintenance"
 
 
-class Room(SQLModel, table=True):
+class Room(SQLModel, AuditFields, table=True):
     """Domain model for a meeting room.
 
     This model represents a meeting room that can be reserved by users.

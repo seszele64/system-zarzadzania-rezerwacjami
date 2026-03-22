@@ -49,12 +49,6 @@ class DuplicateRoomNameError(ReservationError):
     pass
 
 
-class AuthenticationError(Exception):
-    """Base exception for authentication-related errors."""
-
-    pass
-
-
 class AuthorizationError(ReservationError):
     """Base exception for authorization-related errors.
 

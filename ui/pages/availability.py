@@ -18,52 +18,26 @@ from typing import TYPE_CHECKING
 import streamlit as st
 
 from database import get_session
-from models import RoomStatus
+from models.schemas import RoomDTO
 from repositories import SQLiteReservationRepository, SQLiteRoomRepository
-from services import ReservationService
+from services import ReservationService, RoomService
 
 if TYPE_CHECKING:
-    from models import Room
+    from services import ReservationService, RoomService
 
 
-def _get_services() -> ReservationService:
-    """Create and return a ReservationService instance with database session.
+def _get_services() -> tuple[ReservationService, RoomService]:
+    """Create and return service instances with database session.
 
     Returns:
-        ReservationService: Configured reservation service.
+        Tuple of (ReservationService, RoomService) configured with session.
     """
     with get_session() as session:
         room_repo = SQLiteRoomRepository(session)
         reservation_repo = SQLiteReservationRepository(session)
-        return ReservationService(reservation_repo, room_repo)
-
-
-def _check_room_availability(
-    room: Room,
-    start_time: datetime,
-    end_time: datetime,
-) -> bool:
-    """Check if a specific room is available for the given time range.
-
-    Args:
-        room: The room to check.
-        start_time: Start of the time range.
-        end_time: End of the time range.
-
-    Returns:
-        True if the room is available, False otherwise.
-    """
-    # First check if room is active
-    if room.status != RoomStatus.ACTIVE:
-        return False
-
-    # Use service to check availability
-    service = _get_services()
-    return service.check_room_availability(
-        room_id=room.id,
-        start_time=start_time,
-        end_time=end_time,
-    )
+        reservation_service = ReservationService(reservation_repo, room_repo)
+        room_service = RoomService(room_repo, reservation_repo)
+        return reservation_service, room_service
 
 
 def _get_all_amenities() -> list[str]:
@@ -72,9 +46,8 @@ def _get_all_amenities() -> list[str]:
     Returns:
         Sorted list of unique amenity names.
     """
-    with get_session() as session:
-        room_repo = SQLiteRoomRepository(session)
-        rooms = room_repo.get_all(include_inactive=False)
+    _, room_service = _get_services()
+    rooms = room_service.get_all_rooms_dto(include_inactive=False)
 
     amenities = set()
     for room in rooms:
@@ -176,7 +149,7 @@ def _render_check_form() -> tuple[datetime, datetime, int | None, list[str]] | N
 
 
 def _display_room_availability_card(
-    room: Room,
+    room: RoomDTO,
     is_available: bool,
     start_time: datetime,
     end_time: datetime,
@@ -184,7 +157,7 @@ def _display_room_availability_card(
     """Display a room card with availability status.
 
     Args:
-        room: The room to display.
+        room: The room DTO to display.
         is_available: Whether the room is available.
         start_time: Start of checked time range.
         end_time: End of checked time range.
@@ -226,12 +199,12 @@ def _display_room_availability_card(
         with col2:
             st.write("**Room Details**")
             st.write(f"🆔 ID: {room.id}")
-            st.write(f"Status: {room.status.value.upper()}")
+            st.write(f"Status: {room.status.upper()}")
 
             # Show current reservations if not available
             if not is_available:
-                service = _get_services()
-                conflicts = service.find_conflicts(
+                reservation_service, _ = _get_services()
+                conflicts = reservation_service.find_conflicts(
                     room_id=room.id,
                     start_time=start_time,
                     end_time=end_time,
@@ -270,16 +243,17 @@ def _render_results(
         f"to **{end_time.strftime('%Y-%m-%d %H:%M')}**"
     )
 
-    # Get all active rooms
-    with get_session() as session:
-        room_repo = SQLiteRoomRepository(session)
-        all_rooms = room_repo.get_all(include_inactive=False)
+    # Get services
+    reservation_service, room_service = _get_services()
+
+    # Get all active rooms as DTOs
+    all_rooms = room_service.get_all_rooms_dto(include_inactive=False)
 
     # Filter by capacity
     if min_capacity:
         all_rooms = [r for r in all_rooms if r.capacity >= min_capacity]
 
-    # Filter by amenities
+    # Filter by amenities (DTO amenities is list[str], so direct comparison works)
     if required_amenities:
         all_rooms = [
             r
@@ -291,14 +265,22 @@ def _render_results(
         st.warning("No rooms match the selected filters.")
         return
 
-    # Check availability for each room
+    # Get available rooms as DTOs
+    available_room_ids = {
+        r.id
+        for r in reservation_service.get_available_rooms_dto(
+            start_time=start_time,
+            end_time=end_time,
+        )
+    }
+
+    # Build room status list with DTOs
+    room_statuses = []
     available_count = 0
     unavailable_count = 0
 
-    # Sort rooms: available first, then by capacity
-    room_statuses = []
     for room in all_rooms:
-        is_available = _check_room_availability(room, start_time, end_time)
+        is_available = room.id in available_room_ids
         room_statuses.append((room, is_available))
         if is_available:
             available_count += 1
@@ -392,9 +374,8 @@ def render() -> None:
         st.markdown("---")
         st.subheader("📋 All Active Rooms")
 
-        with get_session() as session:
-            room_repo = SQLiteRoomRepository(session)
-            all_rooms = room_repo.get_all(include_inactive=False)
+        _, room_service = _get_services()
+        all_rooms = room_service.get_all_rooms_dto(include_inactive=False)
 
         if all_rooms:
             st.caption(f"Showing {len(all_rooms)} active rooms")
@@ -412,7 +393,7 @@ def render() -> None:
                             st.write(f"🛠️ Amenities: {amenities_str}")
 
                     with col2:
-                        st.write(f"**Status:** {room.status.value.upper()}")
+                        st.write(f"**Status:** {room.status.upper()}")
                         st.write(f"🆔 ID: {room.id}")
         else:
             st.info("No active rooms available.")

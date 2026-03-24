@@ -19,29 +19,31 @@ from typing import TYPE_CHECKING
 import streamlit as st
 
 from database import get_session
-from models import RoomStatus
 from models.exceptions import (
     InvalidReservationError,
     RoomNotFoundError,
     RoomUnavailableError,
 )
+from models.schemas import ReservationDTO, RoomDTO
 from repositories import SQLiteReservationRepository, SQLiteRoomRepository
-from services import ReservationService
+from services import ReservationService, RoomService
 
 if TYPE_CHECKING:
-    from models import Reservation
+    pass
 
 
-def _get_services() -> tuple[ReservationService, SQLiteRoomRepository]:
+def _get_services() -> tuple[ReservationService, RoomService]:
     """Create and return service instances with database session.
 
     Returns:
-        Tuple of (ReservationService, RoomRepository) configured with SQLite.
+        Tuple of (ReservationService, RoomService) configured with SQLite.
     """
     with get_session() as session:
         room_repo = SQLiteRoomRepository(session)
         reservation_repo = SQLiteReservationRepository(session)
-        return ReservationService(reservation_repo, room_repo), room_repo
+        room_service = RoomService(room_repo, reservation_repo)
+        reservation_service = ReservationService(reservation_repo, room_repo)
+        return reservation_service, room_service
 
 
 def _format_datetime(dt: datetime) -> str:
@@ -66,8 +68,8 @@ def _get_status_badge(status: str) -> str:
         HTML string with styled badge.
     """
     colors = {
-        "confirmed": ("green", "✅"),
-        "cancelled": ("red", "❌"),
+        "CONFIRMED": ("green", "✅"),
+        "CANCELLED": ("red", "❌"),
     }
     color, emoji = colors.get(status, ("gray", "❓"))
     return f"""
@@ -78,18 +80,22 @@ def _get_status_badge(status: str) -> str:
         border-radius: 4px;
         font-size: 0.85em;
     ">
-        {emoji} {status.upper()}
+        {emoji} {status}
     </span>
     """
 
 
-def _display_reservation_card(reservation: Reservation, room_name: str) -> None:
+def _display_reservation_card(
+    reservation: ReservationDTO, room: RoomDTO | None
+) -> None:
     """Display a reservation card with all its details.
 
     Args:
-        reservation: The reservation to display.
-        room_name: Name of the reserved room.
+        reservation: The reservation to display (as DTO).
+        room: The room for this reservation (as DTO), or None if not found.
     """
+    room_name = room.name if room else "Unknown Room"
+
     with st.container(border=True):
         col1, col2, col3 = st.columns([3, 2, 1])
 
@@ -111,7 +117,7 @@ def _display_reservation_card(reservation: Reservation, room_name: str) -> None:
             st.markdown(_get_status_badge(reservation.status), unsafe_allow_html=True)
 
             # Edit button (only for confirmed reservations)
-            if reservation.status == "confirmed":
+            if reservation.status == "CONFIRMED":
                 if st.button(
                     "✏️ Edit",
                     key=f"edit_res_{reservation.id}",
@@ -150,27 +156,14 @@ def _handle_cancel_reservation(reservation_id: str) -> None:
             st.error(f"❌ Error cancelling reservation: {e}")
 
 
-def _get_active_rooms(room_repo: SQLiteRoomRepository) -> list[tuple[str, str]]:
-    """Get list of active rooms for dropdown selection.
-
-    Args:
-        room_repo: Repository to fetch rooms from.
-
-    Returns:
-        List of (room_id, room_name) tuples.
-    """
-    rooms = room_repo.get_all(include_inactive=False)
-    return [(room.id, room.name) for room in rooms if room.status == RoomStatus.ACTIVE]
-
-
 def _render_reservation_form(
-    reservation: Reservation | None = None,
+    reservation: ReservationDTO | None = None,
     is_edit: bool = False,
 ) -> None:
     """Render a form for creating or editing a reservation.
 
     Args:
-        reservation: The reservation to edit, or None for new reservation.
+        reservation: The reservation to edit (as DTO), or None for new reservation.
         is_edit: Whether this is an edit form.
     """
     form_title = "✏️ Edit Reservation" if is_edit else "➕ Create New Reservation"
@@ -178,18 +171,20 @@ def _render_reservation_form(
     with st.form(form_title, clear_on_submit=True):
         st.subheader(form_title)
 
-        # Get active rooms
+        # Get active rooms as DTOs
         with get_session() as session:
             room_repo = SQLiteRoomRepository(session)
-            room_choices = _get_active_rooms(room_repo)
+            reservation_repo = SQLiteReservationRepository(session)
+            room_service = RoomService(room_repo, reservation_repo)
+            room_dtos = room_service.get_all_rooms_dto(include_inactive=False)
 
-        if not room_choices:
+        if not room_dtos:
             st.error("No active rooms available. Please create a room first.")
             return
 
-        # Room selection
-        room_ids = [r[0] for r in room_choices]
-        room_names = [r[1] for r in room_choices]
+        # Build room choices for dropdown
+        room_ids = [r.id for r in room_dtos]
+        room_names = [r.name for r in room_dtos]
 
         default_room_idx = 0
         if is_edit and reservation:
@@ -373,14 +368,21 @@ def _render_reservation_list() -> None:
             help="Filter by reservation status",
         )
 
-    # Get reservations
+    # Get reservations and rooms as DTOs
     with get_session() as session:
         room_repo = SQLiteRoomRepository(session)
         reservation_repo = SQLiteReservationRepository(session)
+        room_service = RoomService(room_repo, reservation_repo)
         reservation_service = ReservationService(reservation_repo, room_repo)
 
-        # Get all reservations (including cancelled for display)
-        reservations = reservation_service.get_all_reservations(active_only=False)
+        # Get all reservations as DTOs (including cancelled for display)
+        reservations = reservation_service.get_all_reservations_dto(active_only=False)
+
+        # Get all rooms as DTOs for quick lookup
+        all_room_dtos = room_service.get_all_rooms_dto(include_inactive=True)
+
+    # Build room_id -> RoomDTO mapping
+    room_map: dict[str, RoomDTO] = {r.id: r for r in all_room_dtos}
 
     # Apply filters
     filtered_reservations = reservations
@@ -397,11 +399,11 @@ def _render_reservation_list() -> None:
 
     if status_filter == "Confirmed":
         filtered_reservations = [
-            r for r in filtered_reservations if r.status == "confirmed"
+            r for r in filtered_reservations if r.status == "CONFIRMED"
         ]
     elif status_filter == "Cancelled":
         filtered_reservations = [
-            r for r in filtered_reservations if r.status == "cancelled"
+            r for r in filtered_reservations if r.status == "CANCELLED"
         ]
 
     # Sort by start time
@@ -415,19 +417,15 @@ def _render_reservation_list() -> None:
         return
 
     # Display reservations
-    with get_session() as session:
-        room_repo = SQLiteRoomRepository(session)
+    for reservation in filtered_reservations:
+        # Get room from pre-built map
+        room = room_map.get(reservation.room_id)
 
-        for reservation in filtered_reservations:
-            # Get room name
-            room = room_repo.get(reservation.room_id)
-            room_name = room.name if room else "Unknown Room"
-
-            # Check if this reservation is being edited
-            if st.session_state.get(f"editing_reservation_{reservation.id}"):
-                _render_reservation_form(reservation, is_edit=True)
-            else:
-                _display_reservation_card(reservation, room_name)
+        # Check if this reservation is being edited
+        if st.session_state.get(f"editing_reservation_{reservation.id}"):
+            _render_reservation_form(reservation, is_edit=True)
+        else:
+            _display_reservation_card(reservation, room)
 
 
 def render() -> None:

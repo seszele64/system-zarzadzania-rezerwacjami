@@ -19,11 +19,12 @@ import streamlit as st
 
 from database import get_session
 from models import RoomStatus
+from models.schemas import RoomDTO
 from repositories import SQLiteReservationRepository, SQLiteRoomRepository
 from services import RoomService
 
 if TYPE_CHECKING:
-    from models import Room
+    pass
 
 
 def _get_room_service() -> RoomService:
@@ -38,45 +39,45 @@ def _get_room_service() -> RoomService:
         return RoomService(room_repo, reservation_repo)
 
 
-def _get_status_color(status: RoomStatus) -> str:
+def _get_status_color(status: str) -> str:
     """Get the display color for a room status.
 
     Args:
-        status: The room status to get color for.
+        status: The room status string to get color for.
 
     Returns:
         str: Color code for the status (CSS color name).
     """
     colors = {
-        RoomStatus.ACTIVE: "green",
-        RoomStatus.INACTIVE: "gray",
-        RoomStatus.MAINTENANCE: "orange",
+        "active": "green",
+        "inactive": "gray",
+        "maintenance": "orange",
     }
     return colors.get(status, "black")
 
 
-def _get_status_emoji(status: RoomStatus) -> str:
+def _get_status_emoji(status: str) -> str:
     """Get emoji icon for a room status.
 
     Args:
-        status: The room status to get emoji for.
+        status: The room status string to get emoji for.
 
     Returns:
         str: Emoji representing the status.
     """
     emojis = {
-        RoomStatus.ACTIVE: "✅",
-        RoomStatus.INACTIVE: "⚫",
-        RoomStatus.MAINTENANCE: "🔧",
+        "active": "✅",
+        "inactive": "⚫",
+        "maintenance": "🔧",
     }
     return emojis.get(status, "❓")
 
 
-def _display_room_card(room: Room) -> None:
+def _display_room_card(room: RoomDTO) -> None:
     """Display a room card with all its details.
 
     Args:
-        room: The room to display.
+        room: The room DTO to display.
     """
     status_color = _get_status_color(room.status)
     status_emoji = _get_status_emoji(room.status)
@@ -101,7 +102,7 @@ def _display_room_card(room: Room) -> None:
                 <div style="text-align: center;">
                     <p><strong>Status</strong></p>
                     <p style="color: {status_color}; font-size: 1.2em;">
-                        {status_emoji} {room.status.value.upper()}
+                        {status_emoji} {room.status.upper()}
                     </p>
                 </div>
                 """,
@@ -115,7 +116,7 @@ def _display_room_card(room: Room) -> None:
                 st.rerun()
 
             # Delete button (only for active rooms)
-            if room.status == RoomStatus.ACTIVE and st.button(
+            if room.status == "active" and st.button(
                 "🗑️ Delete",
                 key=f"delete_{room.id}",
                 use_container_width=True,
@@ -143,16 +144,25 @@ def _handle_delete_room(room_id: str) -> None:
 
 
 def _render_room_form(
-    room: Room | None = None,
+    room_id: str | None = None,
     is_edit: bool = False,
 ) -> None:
     """Render a form for creating or editing a room.
 
     Args:
-        room: The room to edit, or None for new room.
+        room_id: The room ID to edit, or None for new room.
         is_edit: Whether this is an edit form.
     """
     form_title = "✏️ Edit Room" if is_edit else "➕ Create New Room"
+
+    # Fetch room data if editing
+    room = None
+    if is_edit and room_id:
+        with get_session() as session:
+            room_repo = SQLiteRoomRepository(session)
+            reservation_repo = SQLiteReservationRepository(session)
+            room_service = RoomService(room_repo, reservation_repo)
+            room = room_service.get_room(room_id)
 
     with st.form(form_title, clear_on_submit=True):
         st.subheader(form_title)
@@ -202,7 +212,8 @@ def _render_room_form(
                 RoomStatus.INACTIVE,
                 RoomStatus.MAINTENANCE,
             ]
-            status_idx = status_options.index(room.status)
+            # Convert string status to enum for index lookup
+            status_idx = status_options.index(RoomStatus(room.status))
             status = st.selectbox(
                 "Status",
                 status_options,
@@ -228,8 +239,8 @@ def _render_room_form(
 
         if cancelled:
             # Clear editing state
-            if is_edit and room:
-                st.session_state.pop(f"editing_room_{room.id}", None)
+            if is_edit and room_id:
+                st.session_state.pop(f"editing_room_{room_id}", None)
             st.session_state.pop("show_create_form", None)
             st.rerun()
 
@@ -243,10 +254,10 @@ def _render_room_form(
                 room_service = RoomService(room_repo, reservation_repo)
 
                 try:
-                    if is_edit and room:
+                    if is_edit and room_id:
                         # Update existing room
                         room_service.update_room(
-                            room_id=room.id,
+                            room_id=room_id,
                             name=name,
                             capacity=int(capacity),
                             location=location,
@@ -254,7 +265,7 @@ def _render_room_form(
                             status=status,
                         )
                         st.success(f"✅ Room '{name}' updated successfully!")
-                        st.session_state.pop(f"editing_room_{room.id}", None)
+                        st.session_state.pop(f"editing_room_{room_id}", None)
                     else:
                         # Create new room
                         room_service.create_room(
@@ -295,18 +306,18 @@ def _render_room_list() -> None:
             help="Filter rooms by location",
         )
 
-    # Get rooms
+    # Get rooms as DTOs (safe to use outside session context)
     with get_session() as session:
         room_repo = SQLiteRoomRepository(session)
         reservation_repo = SQLiteReservationRepository(session)
         room_service = RoomService(room_repo, reservation_repo)
 
         if search_term:
-            rooms = room_service.get_rooms_by_location(search_term)
+            rooms = room_service.get_rooms_by_location_dto(search_term)
             if not include_inactive:
-                rooms = [r for r in rooms if r.status == RoomStatus.ACTIVE]
+                rooms = [r for r in rooms if r.status == "active"]
         else:
-            rooms = room_service.get_all_rooms(include_inactive=include_inactive)
+            rooms = room_service.get_all_rooms_dto(include_inactive=include_inactive)
 
     # Display room count
     st.caption(f"Found {len(rooms)} room(s)")
@@ -319,7 +330,7 @@ def _render_room_list() -> None:
     for room in rooms:
         # Check if this room is being edited
         if st.session_state.get(f"editing_room_{room.id}"):
-            _render_room_form(room, is_edit=True)
+            _render_room_form(room.id, is_edit=True)
         else:
             _display_room_card(room)
 

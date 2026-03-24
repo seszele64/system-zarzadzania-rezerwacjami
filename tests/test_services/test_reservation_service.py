@@ -24,8 +24,8 @@ from models.exceptions import (
 from repositories import ReservationRepository, RoomRepository
 from services import ReservationService
 from services.reservation_service import retry_on_locked
-from validation.business_rules_validator import BusinessRulesValidator
 from tests.conftest import get_valid_reservation_times
+from validation.business_rules_validator import BusinessRulesValidator
 
 
 class TestReservationService:

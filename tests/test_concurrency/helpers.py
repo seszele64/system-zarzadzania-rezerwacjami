@@ -24,9 +24,10 @@ Usage Examples:
 from __future__ import annotations
 
 import threading
-from concurrent.futures import ThreadPoolExecutor, Future
+from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
-from typing import Any, Callable, Generic, TypeVar, cast
+from typing import Any, Generic, TypeVar
 
 
 class TimeoutBarrierError(Exception):

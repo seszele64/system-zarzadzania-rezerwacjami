@@ -24,9 +24,7 @@ from repositories import SQLiteReservationRepository, SQLiteRoomRepository
 from services.reservation_service import ReservationService
 from tests.test_concurrency.helpers import (
     ManagedThreadPool,
-    ThreadResult,
     TimeoutBarrier,
-    TimeoutBarrierError,
     TimeoutEvent,
 )
 

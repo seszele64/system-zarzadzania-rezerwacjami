@@ -1280,7 +1280,6 @@ class TestSQLiteReservationRepositoryExclusiveTransactionConcurrent:
         engine,
     ) -> None:
         """Test that concurrent transactions are serialized via BEGIN EXCLUSIVE."""
-        from sqlalchemy import text
         import threading
 
         SQLModel.metadata.create_all(engine)

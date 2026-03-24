@@ -10,15 +10,13 @@ from __future__ import annotations
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime
 
 import pytest  # noqa: F401
 
-from tests.test_concurrency.helpers import TimeoutBarrier
-
 from models.exceptions import RoomUnavailableError
 from services.reservation_service import ReservationService
-from tests.conftest import get_valid_reservation_times, get_multiple_valid_slots
+from tests.conftest import get_multiple_valid_slots, get_valid_reservation_times
+from tests.test_concurrency.helpers import TimeoutBarrier
 
 
 class TestStressConcurrency:

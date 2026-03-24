@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import uuid4
 
+from infrastructure.pagination import PaginatedResult
 from models import Room, RoomStatus
 from models.exceptions import (
     DuplicateRoomNameError,
@@ -18,7 +19,6 @@ from models.exceptions import (
 )
 from models.schemas import RoomDTO
 from repositories import ReservationRepository, RoomRepository
-from infrastructure.pagination import PaginatedResult
 
 
 class RoomService:

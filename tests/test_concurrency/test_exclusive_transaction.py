@@ -10,9 +10,7 @@ from __future__ import annotations
 import sqlite3
 import threading
 import time
-from tests.test_concurrency.helpers import TimeoutBarrier
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime, timedelta
 from typing import Any
 
 import pytest  # noqa: F401
@@ -21,7 +19,8 @@ from sqlalchemy.orm import Session
 from models import Reservation
 from models.exceptions import RoomReservationError
 from repositories import SQLiteReservationRepository
-from tests.conftest import get_valid_reservation_times, get_multiple_valid_slots
+from tests.conftest import get_multiple_valid_slots, get_valid_reservation_times
+from tests.test_concurrency.helpers import TimeoutBarrier
 
 
 class TestExclusiveTransaction:

@@ -166,7 +166,7 @@ class TimeoutBarrier:
                 parties=self._parties,
                 waiting=waiting,
                 state="timed_out",
-            )
+            ) from None
 
     def abort(self) -> None:
         """Abort the barrier, releasing all waiting threads.

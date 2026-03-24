@@ -750,7 +750,7 @@ class TestBusinessRulesValidatorIntegration:
             location="Floor 1",
         )
         mock_room_repo.get.return_value = room
-        reservation_service._reservation_repo.find_by_room_and_timerange.return_value = []
+        reservation_service._reservation_repo.find_by_room_and_timerange.return_value = []  # noqa: E501
         reservation_service._reservation_repo.save.return_value = MagicMock(
             spec=Reservation
         )
@@ -1310,12 +1310,13 @@ class TestPagination:
             "user-001", 1, 10, True
         )
 
-    def test_get_reservations_by_user_paginated_returns_empty_for_user_with_no_reservations(
+    def test_get_reservations_by_user_paginated_returns_empty_for_user_with_no_reservations(  # noqa: E501
         self,
         reservation_service: ReservationService,
         mock_reservation_repo: MagicMock,
     ) -> None:
-        """Test that get_reservations_by_user_paginated returns empty for user with no reservations."""
+        """Test that get_reservations_by_user_paginated returns empty for user
+        with no reservations."""
         # Arrange
         from infrastructure.pagination import PaginatedResult
 

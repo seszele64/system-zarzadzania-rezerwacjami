@@ -369,7 +369,6 @@ class ManagedThreadPool:
         """
         cancelled = 0
         for future in self._futures:
-            if not future.done():
-                if future.cancel():
-                    cancelled += 1
+            if not future.done() and future.cancel():
+                cancelled += 1
         return cancelled

@@ -156,7 +156,8 @@ class ReservationService:
             RoomNotFoundError: If the room does not exist.
             RoomUnavailableError: If room is already booked for the time.
             RoomReservationError: If database lock cannot be acquired.
-            InvalidReservationError: If time range is invalid or business rules violated.
+            InvalidReservationError: If time range is invalid or business rules
+                violated.
 
         Example:
             >>> from datetime import datetime, timedelta

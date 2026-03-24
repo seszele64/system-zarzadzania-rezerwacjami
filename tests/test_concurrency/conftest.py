@@ -207,8 +207,8 @@ class ConcurrentTestHelper:
             num_workers: Number of concurrent workers.
         """
         warnings.warn(
-            "ConcurrentTestHelper is deprecated. Use TimeoutAwareConcurrentTestHelper instead. "
-            "This class may cause tests to hang indefinitely if threads crash before reaching barriers.",
+            "ConcurrentTestHelper is deprecated. Use TimeoutAwareConcurrentTestHelper instead. "  # noqa: E501
+            "This class may cause tests to hang indefinitely if threads crash before reaching barriers.",  # noqa: E501
             DeprecationWarning,
             stacklevel=2,
         )

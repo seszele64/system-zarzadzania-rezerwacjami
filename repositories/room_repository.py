@@ -14,6 +14,7 @@ from sqlmodel import Session
 from infrastructure.pagination import PaginatedResult
 from models import Room, RoomStatus
 from models.exceptions import RoomReservationError
+from models.schemas import RoomDTO
 from repositories.base import RoomRepository
 
 
@@ -289,3 +290,81 @@ class SQLiteRoomRepository(RoomRepository):
             results = self._session.exec(statement)
             return list(results.scalars().all())
         return []
+
+    def to_dto(self, room: Room) -> RoomDTO:
+        """Convert a Room ORM entity to RoomDTO.
+
+        Args:
+            room: The Room ORM entity to convert.
+
+        Returns:
+            A RoomDTO instance with data from the Room entity.
+        """
+        return RoomDTO.from_orm(room)
+
+    def get_dto(self, room_id: str) -> RoomDTO | None:
+        """Retrieve a room by ID as RoomDTO.
+
+        Args:
+            room_id: The unique identifier of the room.
+
+        Returns:
+            The RoomDTO if found, None otherwise.
+        """
+        room = self.get(room_id)
+        return self.to_dto(room) if room else None
+
+    def get_all_dto(self, include_inactive: bool = False) -> list[RoomDTO]:
+        """Retrieve all rooms as RoomDTOs.
+
+        Args:
+            include_inactive: If True, include INACTIVE and MAINTENANCE rooms.
+                Defaults to False, returning only ACTIVE rooms.
+
+        Returns:
+            List of RoomDTOs matching the filter criteria.
+        """
+        rooms = self.get_all(include_inactive=include_inactive)
+        return [self.to_dto(room) for room in rooms]
+
+    def get_all_dto_paginated(
+        self,
+        page: int,
+        page_size: int,
+        include_inactive: bool = False,
+    ) -> PaginatedResult[RoomDTO]:
+        """Retrieve all rooms as RoomDTOs with pagination.
+
+        Args:
+            page: Page number (1-indexed).
+            page_size: Number of items per page.
+            include_inactive: If True, include INACTIVE and MAINTENANCE rooms.
+
+        Returns:
+            Paginated result containing RoomDTOs for the requested page.
+        """
+        rooms = self.get_all(include_inactive=include_inactive)
+        total = len(rooms)
+        start_idx = (page - 1) * page_size
+        end_idx = start_idx + page_size
+        page_items = rooms[start_idx:end_idx]
+        dtos = [self.to_dto(room) for room in page_items]
+
+        return PaginatedResult[RoomDTO](
+            items=dtos,
+            total=total,
+            page=page,
+            page_size=page_size,
+        )
+
+    def get_by_location_dto(self, location: str) -> list[RoomDTO]:
+        """Get rooms by location as RoomDTOs.
+
+        Args:
+            location: The location substring to search for.
+
+        Returns:
+            List of RoomDTOs at the specified location.
+        """
+        rooms = self.filter_by_location(location)
+        return [self.to_dto(room) for room in rooms]

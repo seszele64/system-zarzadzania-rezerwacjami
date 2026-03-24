@@ -16,7 +16,9 @@ from models.exceptions import (
     RoomHasActiveReservationsError,
     RoomNotFoundError,
 )
+from models.schemas import RoomDTO
 from repositories import ReservationRepository, RoomRepository
+from infrastructure.pagination import PaginatedResult
 
 
 class RoomService:
@@ -257,3 +259,91 @@ class RoomService:
             >>> room = service.get_room_by_name("Conference Room A")
         """
         return self._room_repo.get_by_name(name)
+
+    # -------------------------------------------------------------------------
+    # DTO Methods for UI Consumption
+    # -------------------------------------------------------------------------
+
+    def get_room_dto(self, room_id: str) -> RoomDTO:
+        """Get a room by ID as DTO.
+
+        Args:
+            room_id: The unique identifier of the room.
+
+        Returns:
+            The room as a RoomDTO.
+
+        Raises:
+            RoomNotFoundError: If the room does not exist.
+
+        Example:
+            >>> dto = service.get_room_dto("room-001")
+            >>> print(dto.name)
+            Conference Room A
+        """
+        dto = self._room_repo.get_dto(room_id)
+        if dto is None:
+            raise RoomNotFoundError(f"Room '{room_id}' not found")
+        return dto
+
+    def get_all_rooms_dto(self, include_inactive: bool = False) -> list[RoomDTO]:
+        """Get all rooms as DTOs.
+
+        Args:
+            include_inactive: If True, include INACTIVE and MAINTENANCE rooms.
+                Defaults to False, returning only ACTIVE rooms.
+
+        Returns:
+            List of RoomDTOs matching the filter criteria.
+
+        Example:
+            >>> # Get only active rooms as DTOs
+            >>> active_dtos = service.get_all_rooms_dto()
+            >>> # Get all rooms as DTOs
+            >>> all_dtos = service.get_all_rooms_dto(include_inactive=True)
+        """
+        return self._room_repo.get_all_dto(include_inactive=include_inactive)
+
+    def get_rooms_by_location_dto(self, location: str) -> list[RoomDTO]:
+        """Filter rooms by location as DTOs.
+
+        Args:
+            location: The location substring to search for (case-insensitive).
+
+        Returns:
+            List of RoomDTOs whose location contains the search string.
+
+        Example:
+            >>> # Find all rooms on Floor 1 as DTOs
+            >>> dtos = service.get_rooms_by_location_dto("Floor 1")
+        """
+        return self._room_repo.get_by_location_dto(location)
+
+    def get_all_rooms_dto_paginated(
+        self,
+        page: int,
+        page_size: int,
+        include_inactive: bool = False,
+    ) -> PaginatedResult[RoomDTO]:
+        """Get all rooms as DTOs with pagination.
+
+        Args:
+            page: Page number (1-indexed).
+            page_size: Number of items per page.
+            include_inactive: If True, include INACTIVE and MAINTENANCE rooms.
+                Defaults to False, returning only ACTIVE rooms.
+
+        Returns:
+            Paginated result containing RoomDTOs for the requested page.
+
+        Example:
+            >>> # Get first page of active rooms as DTOs
+            >>> result = service.get_all_rooms_dto_paginated(page=1, page_size=10)
+            >>> print(result.total_pages)
+            5
+        """
+        return self._room_repo.get_all_dto_paginated(
+            page=page,
+            page_size=page_size,
+            include_inactive=include_inactive,
+        )

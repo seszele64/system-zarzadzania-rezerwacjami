@@ -28,6 +28,7 @@ from validation.business_rules_validator import BusinessRulesValidator
 
 if TYPE_CHECKING:
     from infrastructure.pagination import PaginatedResult
+    from models.schemas import ReservationDTO, RoomDTO
     from repositories import ReservationRepository, RoomRepository
 
 
@@ -506,3 +507,154 @@ class ReservationService:
             end_time=end_time,
             active_only=True,
         )
+
+    # =========================================================================
+    # DTO Methods for UI Consumption
+    # =========================================================================
+
+    def get_reservation_dto(self, reservation_id: str) -> ReservationDTO:
+        """Get a reservation by ID as DTO.
+
+        Args:
+            reservation_id: The unique identifier of the reservation.
+
+        Returns:
+            The reservation as a ReservationDTO.
+
+        Raises:
+            ReservationNotFoundError: If the reservation does not exist.
+        """
+        reservation = self._reservation_repo.get_dto(reservation_id)
+        if reservation is None:
+            raise ReservationNotFoundError(f"Reservation '{reservation_id}' not found")
+        return reservation
+
+    def get_all_reservations_dto(
+        self,
+        active_only: bool = True,
+    ) -> list[ReservationDTO]:
+        """Get all reservations as DTOs.
+
+        Args:
+            active_only: If True, only return confirmed reservations.
+                Defaults to True.
+
+        Returns:
+            List of reservations as ReservationDTOs.
+
+        Example:
+            >>> # Get all confirmed reservations as DTOs
+            >>> dtos = service.get_all_reservations_dto()
+        """
+        return self._reservation_repo.get_all_dto(active_only=active_only)
+
+    def get_reservations_by_room_dto(
+        self,
+        room_id: str,
+        active_only: bool = True,
+    ) -> list[ReservationDTO]:
+        """Get reservations for a room as DTOs.
+
+        Args:
+            room_id: The unique identifier of the room.
+            active_only: If True, only return confirmed reservations.
+                Defaults to True.
+
+        Returns:
+            List of reservations for the room as ReservationDTOs.
+
+        Example:
+            >>> dtos = service.get_reservations_by_room_dto("room-001")
+        """
+        return self._reservation_repo.get_by_room_dto(
+            room_id=room_id, active_only=active_only
+        )
+
+    def get_reservations_by_user_dto(
+        self,
+        user_id: str,
+        active_only: bool = True,
+    ) -> list[ReservationDTO]:
+        """Get reservations for a user as DTOs.
+
+        Args:
+            user_id: The unique identifier of the user.
+            active_only: If True, only return confirmed reservations.
+                Defaults to True.
+
+        Returns:
+            List of reservations for the user as ReservationDTOs.
+
+        Example:
+            >>> dtos = service.get_reservations_by_user_dto("user-001")
+        """
+        return self._reservation_repo.get_by_user_dto(
+            user_id=user_id, active_only=active_only
+        )
+
+    def get_all_reservations_dto_paginated(
+        self,
+        page: int,
+        page_size: int,
+        active_only: bool = True,
+    ) -> PaginatedResult[ReservationDTO]:
+        """Get all reservations as DTOs with pagination.
+
+        Args:
+            page: Page number (1-indexed).
+            page_size: Number of items per page.
+            active_only: If True, only return confirmed reservations.
+                Defaults to True.
+
+        Returns:
+            Paginated result containing ReservationDTOs.
+
+        Example:
+            >>> result = service.get_all_reservations_dto_paginated(
+            ...     page=1, page_size=10
+            ... )
+            >>> print(result.items)
+            [ReservationDTO(...), ...]
+        """
+        return self._reservation_repo.get_all_dto_paginated(
+            page=page, page_size=page_size, active_only=active_only
+        )
+
+    def get_available_rooms_dto(
+        self,
+        start_time: datetime,
+        end_time: datetime,
+        capacity: int | None = None,
+        location: str | None = None,
+    ) -> list[RoomDTO]:
+        """Get available rooms as DTOs.
+
+        Args:
+            start_time: The start of the time range.
+            end_time: The end of the time range.
+            capacity: Optional minimum capacity filter.
+            location: Optional location filter.
+
+        Returns:
+            List of available rooms as RoomDTOs.
+
+        Example:
+            >>> from datetime import datetime, timedelta
+            >>> dtos = service.get_available_rooms_dto(
+            ...     start_time=datetime.now() + timedelta(hours=1),
+            ...     end_time=datetime.now() + timedelta(hours=2),
+            ...     capacity=10,
+            ...     location="Floor 1",
+            ... )
+        """
+        rooms = self.get_available_rooms(start_time, end_time)
+
+        # Apply capacity filter
+        if capacity is not None:
+            rooms = [r for r in rooms if r.capacity >= capacity]
+
+        # Apply location filter
+        if location is not None:
+            rooms = [r for r in rooms if location.lower() in r.location.lower()]
+
+        return [RoomDTO.from_orm(r) for r in rooms]

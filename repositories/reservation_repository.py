@@ -18,6 +18,7 @@ from sqlmodel import Session
 from infrastructure.pagination import PaginatedResult
 from models import Reservation
 from models.exceptions import RoomReservationError
+from models.schemas import ReservationDTO
 from repositories.base import ReservationRepository
 
 
@@ -445,3 +446,102 @@ class SQLiteReservationRepository(ReservationRepository):
 
         results = self._session.exec(statement)
         return results.first() is not None
+
+    def to_dto(self, reservation: Reservation) -> ReservationDTO:
+        """Convert a Reservation ORM entity to ReservationDTO.
+
+        Args:
+            reservation: The Reservation ORM entity to convert.
+
+        Returns:
+            A ReservationDTO instance with data from the Reservation entity.
+        """
+        return ReservationDTO.from_orm(reservation)
+
+    def get_dto(self, reservation_id: str) -> ReservationDTO | None:
+        """Retrieve a reservation by ID as ReservationDTO.
+
+        Args:
+            reservation_id: The unique identifier of the reservation.
+
+        Returns:
+            The ReservationDTO if found, None otherwise.
+        """
+        reservation = self.get(reservation_id)
+        return self.to_dto(reservation) if reservation else None
+
+    def get_all_dto(self, active_only: bool = True) -> list[ReservationDTO]:
+        """Retrieve all reservations as ReservationDTOs.
+
+        Args:
+            active_only: If True, only return confirmed reservations.
+                Defaults to True.
+
+        Returns:
+            List of ReservationDTOs for all reservations.
+        """
+        reservations = self.get_all()
+        if active_only:
+            reservations = [r for r in reservations if r.status == "confirmed"]
+        return [self.to_dto(r) for r in reservations]
+
+    def get_all_dto_paginated(
+        self,
+        page: int,
+        page_size: int,
+        active_only: bool = True,
+    ) -> PaginatedResult[ReservationDTO]:
+        """Retrieve all reservations as ReservationDTOs with pagination.
+
+        Args:
+            page: Page number (1-indexed).
+            page_size: Number of items per page.
+            active_only: If True, only return confirmed reservations.
+                Defaults to True.
+
+        Returns:
+            Paginated result containing ReservationDTOs for the requested page.
+        """
+        result = self.get_all_paginated(page, page_size, active_only)
+        return PaginatedResult[ReservationDTO](
+            items=[self.to_dto(r) for r in result.items],
+            total=result.total,
+            page=result.page,
+            page_size=result.page_size,
+        )
+
+    def get_by_room_dto(
+        self,
+        room_id: str,
+        active_only: bool = True,
+    ) -> list[ReservationDTO]:
+        """Get reservations for a room as ReservationDTOs.
+
+        Args:
+            room_id: The room identifier to search for.
+            active_only: If True, only return confirmed reservations.
+                Defaults to True.
+
+        Returns:
+            List of ReservationDTOs for the room.
+        """
+        reservations = self.find_by_room_id(room_id, active_only=active_only)
+        return [self.to_dto(r) for r in reservations]
+
+    def get_by_user_dto(
+        self,
+        user_id: str,
+        active_only: bool = True,
+    ) -> list[ReservationDTO]:
+        """Get reservations for a user as ReservationDTOs.
+
+        Args:
+            user_id: The user identifier to search for.
+            active_only: If True, only return confirmed reservations.
+                Defaults to True.
+
+        Returns:
+            List of ReservationDTOs for the user.
+        """
+        reservations = self.find_by_user_id(user_id, active_only=active_only)
+        return [self.to_dto(r) for r in reservations]

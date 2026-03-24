@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 
     from infrastructure.pagination import PaginatedResult
     from models import Reservation, Room
+    from models.schemas import ReservationDTO, RoomDTO
 
 
 class RoomRepository(ABC):
@@ -158,6 +159,74 @@ class RoomRepository(ABC):
 
         Returns:
             True if a room with the given name exists, False otherwise.
+        """
+        pass
+
+    @abstractmethod
+    def to_dto(self, room: Room) -> RoomDTO:
+        """Convert a Room ORM entity to RoomDTO.
+
+        Args:
+            room: The Room ORM entity to convert.
+
+        Returns:
+            A RoomDTO instance with data from the Room entity.
+        """
+        pass
+
+    @abstractmethod
+    def get_dto(self, room_id: str) -> RoomDTO | None:
+        """Retrieve a room by ID as RoomDTO.
+
+        Args:
+            room_id: The unique identifier of the room.
+
+        Returns:
+            The RoomDTO if found, None otherwise.
+        """
+        pass
+
+    @abstractmethod
+    def get_all_dto(self, include_inactive: bool = False) -> list[RoomDTO]:
+        """Retrieve all rooms as RoomDTOs.
+
+        Args:
+            include_inactive: If True, include INACTIVE and MAINTENANCE rooms.
+                Defaults to False, returning only ACTIVE rooms.
+
+        Returns:
+            List of RoomDTOs matching the filter criteria.
+        """
+        pass
+
+    @abstractmethod
+    def get_all_dto_paginated(
+        self,
+        page: int,
+        page_size: int,
+        include_inactive: bool = False,
+    ) -> PaginatedResult[RoomDTO]:
+        """Retrieve all rooms as RoomDTOs with pagination.
+
+        Args:
+            page: Page number (1-indexed).
+            page_size: Number of items per page.
+            include_inactive: If True, include INACTIVE and MAINTENANCE rooms.
+
+        Returns:
+            Paginated result containing RoomDTOs for the requested page.
+        """
+        pass
+
+    @abstractmethod
+    def get_by_location_dto(self, location: str) -> list[RoomDTO]:
+        """Get rooms by location as RoomDTOs.
+
+        Args:
+            location: The location substring to search for.
+
+        Returns:
+            List of RoomDTOs at the specified location.
         """
         pass
 
@@ -390,5 +459,98 @@ class ReservationRepository(ABC):
             ...     # Critical section - only one thread/process at a time
             ...     if repository.is_available(room_id, start, end):
             ...         repository.save(new_reservation)
+        """
+        pass
+
+    @abstractmethod
+    def to_dto(self, reservation: Reservation) -> ReservationDTO:
+        """Convert a Reservation ORM entity to ReservationDTO.
+
+        Args:
+            reservation: The Reservation ORM entity to convert.
+
+        Returns:
+            A ReservationDTO instance with data from the Reservation entity.
+        """
+        pass
+
+    @abstractmethod
+    def get_dto(self, reservation_id: str) -> ReservationDTO | None:
+        """Retrieve a reservation by ID as ReservationDTO.
+
+        Args:
+            reservation_id: The unique identifier of the reservation.
+
+        Returns:
+            The ReservationDTO if found, None otherwise.
+        """
+        pass
+
+    @abstractmethod
+    def get_all_dto(self, active_only: bool = True) -> list[ReservationDTO]:
+        """Retrieve all reservations as ReservationDTOs.
+
+        Args:
+            active_only: If True, only return confirmed reservations.
+                Defaults to True.
+
+        Returns:
+            List of ReservationDTOs for all reservations.
+        """
+        pass
+
+    @abstractmethod
+    def get_all_dto_paginated(
+        self,
+        page: int,
+        page_size: int,
+        active_only: bool = True,
+    ) -> PaginatedResult[ReservationDTO]:
+        """Retrieve all reservations as ReservationDTOs with pagination.
+
+        Args:
+            page: Page number (1-indexed).
+            page_size: Number of items per page.
+            active_only: If True, only return confirmed reservations.
+                Defaults to True.
+
+        Returns:
+            Paginated result containing ReservationDTOs for the requested page.
+        """
+        pass
+
+    @abstractmethod
+    def get_by_room_dto(
+        self,
+        room_id: str,
+        active_only: bool = True,
+    ) -> list[ReservationDTO]:
+        """Get reservations for a room as ReservationDTOs.
+
+        Args:
+            room_id: The room identifier to search for.
+            active_only: If True, only return confirmed reservations.
+                Defaults to True.
+
+        Returns:
+            List of ReservationDTOs for the room.
+        """
+        pass
+
+    @abstractmethod
+    def get_by_user_dto(
+        self,
+        user_id: str,
+        active_only: bool = True,
+    ) -> list[ReservationDTO]:
+        """Get reservations for a user as ReservationDTOs.
+
+        Args:
+            user_id: The user identifier to search for.
+            active_only: If True, only return confirmed reservations.
+                Defaults to True.
+
+        Returns:
+            List of ReservationDTOs for the user.
         """
         pass

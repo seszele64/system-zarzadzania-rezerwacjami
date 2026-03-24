@@ -151,11 +151,16 @@ def seed_data(database_url: str | None = None) -> None:
     This function creates sample rooms with different capacities and
     amenities, along with sample reservations for testing purposes.
 
+    The function is idempotent - it uses merge (upsert) operations that
+    will insert new records or update existing ones, preventing
+    UNIQUE constraint violations when called multiple times.
+
     Args:
         database_url: Optional database URL. Defaults to DATABASE_URL.
 
     Example:
         >>> seed_data()  # Add sample data to the default database
+        >>> seed_data()  # Safe to call multiple times - will update existing
         >>> seed_data("sqlite:///test.db")  # Add data to test database
     """
     # Sample rooms with various capacities and amenities
@@ -246,9 +251,9 @@ def seed_data(database_url: str | None = None) -> None:
     ]
 
     with get_session(database_url) as session:
-        # Add all rooms
+        # Merge (upsert) all rooms - insert new or update existing
         for room in sample_rooms:
-            session.add(room)
+            session.merge(room)
 
     # Sample reservations (relative to current time for realistic testing)
     now = datetime.now()
@@ -353,9 +358,9 @@ def seed_data(database_url: str | None = None) -> None:
     ]
 
     with get_session(database_url) as session:
-        # Add all reservations
+        # Merge (upsert) all reservations - insert new or update existing
         for reservation in sample_reservations:
-            session.add(reservation)
+            session.merge(reservation)
 
 
 if __name__ == "__main__":

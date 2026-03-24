@@ -89,7 +89,7 @@ def _render_check_form() -> tuple[datetime, datetime, int | None, list[str]] | N
 
             end_date = st.date_input(
                 "End Date",
-                value=default_end.date(),
+                value=max(default_end.date(), start_date),
                 min_value=start_date,
             )
             end_time = st.time_input(

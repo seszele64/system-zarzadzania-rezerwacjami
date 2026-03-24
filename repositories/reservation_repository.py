@@ -387,34 +387,33 @@ class SQLiteReservationRepository(ReservationRepository):
         lock_file_path = Path("/tmp/reservation_service_lock.lock")
         lock_file_path.parent.mkdir(parents=True, exist_ok=True)
 
-        lock_file_handle = None
-        try:
-            lock_file_handle = open(lock_file_path, "w")
+        with lock_file_path.open("w") as lock_file_handle:
             fcntl.flock(
                 lock_file_handle.fileno(), fcntl.LOCK_EX
             )  # Blocks until acquired
+            try:
+                yield
 
-            yield
+                # Commit on success
+                self._session.commit()
 
-            # Commit on success
-            self._session.commit()
+            except Exception as e:
+                # Rollback on any error
+                self._session.rollback()
 
-        except Exception as e:
-            # Rollback on any error
-            self._session.rollback()
+                # Convert database locked error to RoomReservationError
+                if (
+                    isinstance(e, sqlite3.OperationalError)
+                    and "locked" in str(e).lower()
+                ):
+                    raise RoomReservationError(
+                        "The system is busy. Please try again in a few moments."
+                    ) from e
 
-            # Convert database locked error to RoomReservationError
-            if isinstance(e, sqlite3.OperationalError) and "locked" in str(e).lower():
-                raise RoomReservationError(
-                    "The system is busy. Please try again in a few moments."
-                ) from e
+                raise
 
-            raise
-
-        finally:
-            if lock_file_handle:
+            finally:
                 fcntl.flock(lock_file_handle.fileno(), fcntl.LOCK_UN)
-                lock_file_handle.close()
 
     def has_active_reservations(self, room_id: str) -> bool:
         """Check if a room has any active (confirmed, future-ending) reservations.

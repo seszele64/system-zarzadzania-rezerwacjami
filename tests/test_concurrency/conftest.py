@@ -10,7 +10,7 @@ from __future__ import annotations
 import threading
 import warnings
 from collections.abc import Callable
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import datetime
 from typing import Any, TypeVar
 
@@ -479,10 +479,8 @@ def timeout_barrier():
 
     # Cleanup: abort all barriers to release waiting threads
     for barrier in barriers:
-        try:
+        with suppress(Exception):
             barrier.abort()
-        except Exception:
-            pass  # Barrier may already be broken
 
 
 @pytest.fixture
@@ -517,10 +515,8 @@ def managed_thread_pool():
     # Cleanup is handled by context manager, but ensure all pools are done
     for pool in pools:
         if hasattr(pool, "_executor") and pool._executor is not None:
-            try:
+            with suppress(Exception):
                 pool._executor.shutdown(wait=False)
-            except Exception:
-                pass
 
 
 @pytest.fixture
@@ -558,7 +554,5 @@ def concurrent_helper():
 
     # Cleanup: abort all barriers and set all events
     for helper in helpers:
-        try:
+        with suppress(Exception):
             helper.cleanup()
-        except Exception:
-            pass  # Ignore cleanup errors

@@ -62,6 +62,16 @@ def get_valid_reservation_times(
                     minute=0, second=0, microsecond=0
                 ) + timedelta(hours=1)
 
+        # Ensure start_time doesn't fall at or after business hours end (18:00)
+        # Start hour must be < 18 to be valid
+        if start_time.hour >= 18:
+            # Move to next weekday at 10:00 AM
+            start_time += timedelta(days=1)
+            if start_time.weekday() >= 5:  # Saturday or Sunday
+                days_until_monday = 7 - start_time.weekday()
+                start_time += timedelta(days=days_until_monday)
+            start_time = start_time.replace(hour=10, minute=0, second=0, microsecond=0)
+
     end_time = start_time + timedelta(hours=duration_hours)
 
     return start_time, end_time
